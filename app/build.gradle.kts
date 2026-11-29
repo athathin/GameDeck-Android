@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +16,8 @@ android {
         minSdk = 26          // Android 8.0: almost every phone in use
         targetSdk = 35
         // (-PtestVersionCode / -PtestVersionName: only to build a "newer" copy when testing the self-update)
-        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 2
-        versionName = (findProperty("testVersionName") as String?) ?: "0.2.0"
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 3
+        versionName = (findProperty("testVersionName") as String?) ?: "0.3.0"
 
         // where the self-update looks for a newer GameDeck (-PupdateApi: a local test server instead)
         val updateApi = (findProperty("updateApi") as String?) ?: "https://api.github.com/repos/athathin/GameDeck-Android/releases/latest"
@@ -39,11 +41,27 @@ android {
         }
     }
 
+    // The release key lives outside the repo: the gradle property "gamedeck.signing" (in ~/.gradle/gradle.properties) names a
+    // file with storeFile, storePassword, keyAlias and keyPassword. Without it, a release build is signed with the debug key
+    // (fine for trying it; it can't update a published GameDeck).
+    val releaseKey = (findProperty("gamedeck.signing") as String?)?.let(::file)?.takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey.getProperty("storeFile"))
+            storePassword = releaseKey.getProperty("storePassword")
+            keyAlias = releaseKey.getProperty("keyAlias")
+            keyPassword = releaseKey.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")   // (until there is a real release key)
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -82,6 +100,8 @@ dependencies {
 
     // the QR code scanner of Google Play services: no camera permission, the scanner runs in Play services
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // (the scanner brings an old Fragment library; with it, Android's file pickers (registerForActivityResult) can misfire)
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 
     testImplementation("junit:junit:4.13.2")
 }

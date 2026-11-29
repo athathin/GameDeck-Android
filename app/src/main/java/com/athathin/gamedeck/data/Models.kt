@@ -13,6 +13,8 @@ data class PcInfo(
     val pc: String = "",
     val port: Int = 0,
     val tls: Boolean = false,
+    /** Its certificate's fingerprint (newer GameDecks): finds the paired PC even when two PCs have the same name. */
+    val fingerprint: String? = null,
 )
 
 @Serializable

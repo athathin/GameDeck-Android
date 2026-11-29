@@ -1,5 +1,6 @@
 package com.athathin.gamedeck.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -54,6 +55,7 @@ class PcStore(context: Context) {
         ?.let { runCatching { json.decodeFromString<Saved>(it) }.getOrNull() } ?: Saved()
 
     /** Written at once (commit, not apply): a pairing or a removal must not be lost if the app is closed right after. */
+    @SuppressLint("ApplySharedPref")
     private fun write(change: (Saved) -> Saved) {
         prefs.edit().putString("saved", json.encodeToString(change(load()))).commit()
     }

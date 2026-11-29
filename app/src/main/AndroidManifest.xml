@@ -25,9 +25,8 @@
         </intent>
     </queries>
 
-    <!-- controllers and TVs work too, but a touch screen is not required -->
+    <!-- a controller works too: a touch screen is not required -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <application
         android:name=".GameDeckApp"
@@ -36,6 +35,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.GameDeck"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true">

@@ -1,5 +1,6 @@
 package com.athathin.gamedeck.data
 
+import android.annotation.SuppressLint
 import android.util.Base64
 import okhttp3.OkHttpClient
 import java.security.MessageDigest
@@ -13,8 +14,10 @@ import javax.net.ssl.X509TrustManager
 /**
  * Trusts exactly one certificate: the one whose SHA-256 fingerprint came in the QR code. GameDeck's certificate is its own (no
  * authority signed it), so the usual checks can't apply; comparing the whole certificate with the one shown on the PC's screen
- * is stricter than they are: nothing else on the network can pass for the PC.
+ * is stricter than they are: nothing else on the network can pass for the PC. (Lint warns about every trust manager of an
+ * app's own; this one rejects everything but that one certificate.)
  */
+@SuppressLint("CustomX509TrustManager")
 class PinnedTrustManager(private val fingerprint: String) : X509TrustManager {
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val leaf = chain?.firstOrNull() ?: throw CertificateException("No certificate")

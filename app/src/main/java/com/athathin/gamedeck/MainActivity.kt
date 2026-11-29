@@ -1,5 +1,6 @@
 package com.athathin.gamedeck
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -163,6 +164,8 @@ class MainActivity : ComponentActivity() {
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(controllerListener)
     }
 
+    // (lint wrongly reads the override of Activity.dispatchKeyEvent as a call of androidx's restricted helper of the same name)
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (vm.bigPictureOpen) {
             if (vm.bigPicture.onKeyboardKey(event) || vm.bigPicture.input.onKey(event)) return true

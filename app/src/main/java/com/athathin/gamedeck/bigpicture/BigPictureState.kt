@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SportsEsports
@@ -765,7 +765,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 },
             )
         },
-        SettingsSection("Library", Icons.Filled.LibraryBooks) {
+        SettingsSection("Library", Icons.AutoMirrored.Filled.LibraryBooks) {
             listOf(
                 heading("Find games"),
                 SettingRow("Scan for games", vm.scanMessage ?: "Looks through the phone's apps for games again", button = "Scan",

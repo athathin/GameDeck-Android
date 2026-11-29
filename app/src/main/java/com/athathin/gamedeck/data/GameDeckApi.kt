@@ -98,7 +98,7 @@ class GameDeckApi(
                 runCatching { return@withContext send(other, path, body).also { remember(other) } }
                     .onFailure { if (it is NotPairedException || it is PcException) throw it }
             }
-            val found = discover(pc.port, pc.name) ?: throw UnreachableException()
+            val found = discover(pc.port, pc.name, pc.fingerprint) ?: throw UnreachableException()
             send(found, path, body).also { remember(found) }
         }
     }
@@ -158,10 +158,11 @@ class GameDeckApi(
         }
 
         /**
-         * "Where is GameDeck?": a broadcast on the home network; the GameDeck called [pcName] answers with its info. Its address
-         * is only a hint: the connection is still checked against the pinned certificate.
+         * "Where is GameDeck?": a broadcast on the home network; the paired PC answers with its info. It is known by its
+         * certificate's [fingerprint] (two PCs can have the same name); a GameDeck too old to say it, by its name [pcName]. The
+         * address is only a hint: the connection is still checked against the pinned certificate.
          */
-        fun discover(port: Int, pcName: String, timeoutMs: Int = 1500): String? = try {
+        fun discover(port: Int, pcName: String, fingerprint: String, timeoutMs: Int = 1500): String? = try {
             DatagramSocket().use { socket ->
                 socket.broadcast = true
                 socket.soTimeout = timeoutMs
@@ -175,8 +176,9 @@ class GameDeckApi(
                     val packet = DatagramPacket(buffer, buffer.size)
                     socket.receive(packet)
                     val info = runCatching { json.decodeFromString<PcInfo>(String(packet.data, 0, packet.length)) }.getOrNull()
-                    if (info?.app == "GameDeck" && info.pc.equals(pcName, ignoreCase = true))
-                        found = packet.address.hostAddress
+                    if (info?.app != "GameDeck") continue
+                    val same = info.fingerprint?.let { it == fingerprint } ?: info.pc.equals(pcName, ignoreCase = true)
+                    if (same) found = packet.address.hostAddress
                 }
                 found
             }

@@ -36,7 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SportsEsports
@@ -85,7 +85,7 @@ private data class Section(val name: String, val icon: ImageVector, val summary:
 
 private val sections = listOf(
     Section("General", Icons.Filled.Settings, "Notifications, where you left off, weekly recap, breaks"),
-    Section("Library", Icons.Filled.LibraryBooks, "Find the phone's games, play time"),
+    Section("Library", Icons.AutoMirrored.Filled.LibraryBooks, "Find the phone's games, play time"),
     Section("Appearance", Icons.Filled.Brush, "Theme, accent color, Big Picture's size and screen saver"),
     Section("Sound", Icons.AutoMirrored.Filled.VolumeUp, "Big Picture's sounds"),
     Section("Controller", Icons.Filled.SportsEsports, "Big Picture, buttons, battery warning"),
