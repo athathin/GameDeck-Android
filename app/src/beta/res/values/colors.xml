@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the dark edge of the Beta icon, so the shape the launcher cuts blends into it -->
+    <color name="beta_icon_background">#FF140B07</color>
+</resources>

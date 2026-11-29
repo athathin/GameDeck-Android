@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import androidx.compose.ui.res.stringResource
 import com.athathin.gamedeck.MainViewModel
+import com.athathin.gamedeck.R
 import com.athathin.gamedeck.Tab
 import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.formatPlaytime
@@ -73,7 +75,7 @@ fun LibraryScreen(vm: MainViewModel) {
         // top bar
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("GameDeck", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
+                Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                 Text("on ${vm.pc?.name ?: "your PC"}", fontSize = 13.sp, color = Deck.Muted)
             }
             IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = Deck.Muted) }

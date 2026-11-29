@@ -17,6 +17,21 @@ android {
         versionName = "0.1.0"
     }
 
+    // Two editions, like on the PC: "GameDeck Beta" (its own app id, name and the PC Beta's icon) installs next to "GameDeck"
+    flavorDimensions += "edition"
+    productFlavors {
+        create("beta") {
+            dimension = "edition"
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            resValue("string", "app_name", "GameDeck Beta")
+        }
+        create("official") {
+            dimension = "edition"
+            resValue("string", "app_name", "GameDeck")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
