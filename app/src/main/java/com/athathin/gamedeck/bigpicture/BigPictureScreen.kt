@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -681,6 +683,7 @@ private fun Rows(state: BigPictureState, rows: List<ListRow>, selected: Int, mod
 
 // ---------- settings ----------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)   // (BringIntoViewRequester)
 @Composable
 private fun SettingsPage(state: BigPictureState) {
     val l = state.labels
@@ -701,8 +704,11 @@ private fun SettingsPage(state: BigPictureState) {
                     for ((i, s) in state.sections.withIndex()) {
                         val chosen = i == state.settingsSection
                         val focused = chosen && !state.settingsInRows
+                        // the chosen section scrolls into view (the list is longer than a phone held sideways is high)
+                        val reveal = remember { BringIntoViewRequester() }
+                        LaunchedEffect(chosen) { if (chosen) reveal.bringIntoView() }
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                            Modifier.bringIntoViewRequester(reveal).fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
                                 .background(when { focused -> Deck.Accent; chosen -> Deck.Raised; else -> Color.Transparent })
                                 .clickable { state.touchSection(i) }.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp),
                             verticalAlignment = Alignment.CenterVertically,

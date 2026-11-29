@@ -14,6 +14,9 @@
     <!-- Settings › System › "Remove GameDeck from this phone" opens Android's uninstall question -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- GameDeck updating itself (Settings › System › Updates): Android asks the user to allow it the first time -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- the apps that can be opened from the home screen: the phone's games are found among them -->
     <queries>
         <intent>
@@ -34,6 +37,7 @@
         android:theme="@style/Theme.GameDeck"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true">
 
         <activity
@@ -56,6 +60,9 @@
                 <data android:scheme="gamedeck" android:host="pair" />
             </intent-filter>
         </activity>
+
+        <!-- Android's installer reports back here while an update is installed (Updater) -->
+        <receiver android:name=".data.InstallResult" android:exported="false" />
 
         <!-- downloads the QR scanner of Play services with the app instead of at the first scan -->
         <meta-data

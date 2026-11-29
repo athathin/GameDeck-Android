@@ -50,7 +50,19 @@ object AppSettings {
         soundVolume = prefs.getFloat("soundVolume", 1f).takeIf { it in SoundVolumes } ?: 1f
         swapConfirmBack = prefs.getBoolean("swapConfirmBack", false)
         bpOnController = prefs.getBoolean("bpOnController", true)
+        autoUpdate = prefs.getBoolean("autoUpdate", true)
     }
+
+    /** Look for a newer GameDeck on GitHub once a day when the app opens, and offer to install it (the GameDeck edition only). */
+    var autoUpdate by mutableStateOf(true)
+        private set
+
+    @JvmName("saveAutoUpdate") fun setAutoUpdate(on: Boolean) { autoUpdate = on; prefs.edit().putBoolean("autoUpdate", on).apply() }
+
+    /** The day ("2026-11-29") GameDeck last looked for an update by itself: once a day is enough. */
+    var lastUpdateCheck: String?
+        get() = prefs.getString("lastUpdateCheck", null)
+        set(value) = prefs.edit().putString("lastUpdateCheck", value).apply()
 
     // ---------- Big Picture (the controller mode) ----------
 
@@ -140,6 +152,7 @@ object AppSettings {
         "bpScale" to bpScale.toString(), "screenSaverMinutes" to screenSaverMinutes.toString(),
         "navSounds" to navSounds.toString(), "soundVolume" to soundVolume.toString(),
         "swapConfirmBack" to swapConfirmBack.toString(), "bpOnController" to bpOnController.toString(),
+        "autoUpdate" to autoUpdate.toString(),
     )
 
     /** Puts back what [export] saved (unknown or broken values keep the current setting). */
@@ -157,5 +170,6 @@ object AppSettings {
         values["soundVolume"]?.toFloatOrNull()?.takeIf { it in SoundVolumes }?.let(::setSoundVolume)
         values["swapConfirmBack"]?.toBooleanStrictOrNull()?.let(::setSwapConfirmBack)
         values["bpOnController"]?.toBooleanStrictOrNull()?.let(::setBpOnController)
+        values["autoUpdate"]?.toBooleanStrictOrNull()?.let(::setAutoUpdate)
     }
 }

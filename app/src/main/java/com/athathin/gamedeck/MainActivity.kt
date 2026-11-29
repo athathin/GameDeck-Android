@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.athathin.gamedeck.data.Notices
 import com.athathin.gamedeck.ui.LeftOffDialog
 import com.athathin.gamedeck.ui.RemovePcDialog
+import com.athathin.gamedeck.ui.UpdateDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
                 LeftOffDialog(vm)
                 RemovePcDialog(vm)
+                UpdateDialog(vm)   // (not over Big Picture: there it's in Settings › System)
 
                 Box(Modifier.fillMaxSize().background(Deck.Background).safeDrawingPadding()) {
                     when {

@@ -13,8 +13,13 @@ android {
         applicationId = "com.athathin.gamedeck"
         minSdk = 26          // Android 8.0: almost every phone in use
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // (-PtestVersionCode / -PtestVersionName: only to build a "newer" copy when testing the self-update)
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 2
+        versionName = (findProperty("testVersionName") as String?) ?: "0.2.0"
+
+        // where the self-update looks for a newer GameDeck (-PupdateApi: a local test server instead)
+        val updateApi = (findProperty("updateApi") as String?) ?: "https://api.github.com/repos/athathin/GameDeck-Android/releases/latest"
+        buildConfigField("String", "UPDATE_API", "\"$updateApi\"")
     }
 
     // Two editions, like on the PC: "GameDeck Beta" (its own app id, name and the PC Beta's icon) installs next to "GameDeck"
@@ -25,10 +30,12 @@ android {
             applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
             resValue("string", "app_name", "GameDeck Beta")
+            buildConfigField("boolean", "SELF_UPDATE", "false")   // (like the PC's Beta: it never updates itself)
         }
         create("official") {
             dimension = "edition"
             resValue("string", "app_name", "GameDeck")
+            buildConfigField("boolean", "SELF_UPDATE", "true")
         }
     }
 
@@ -46,7 +53,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {

@@ -66,7 +66,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.athathin.gamedeck.BuildConfig
 import com.athathin.gamedeck.MainViewModel
+import com.athathin.gamedeck.UpdateState
 import com.athathin.gamedeck.bigpicture.NavSound
 import com.athathin.gamedeck.bigpicture.NavSounds
 import com.athathin.gamedeck.data.AppSettings
@@ -88,7 +90,7 @@ private val sections = listOf(
     Section("Sound", Icons.AutoMirrored.Filled.VolumeUp, "Big Picture's sounds"),
     Section("Controller", Icons.Filled.SportsEsports, "Big Picture, buttons, battery warning"),
     Section("PCs", Icons.Filled.Computer, "Your paired PCs"),
-    Section("System", Icons.Filled.SettingsSuggest, "Backup, uninstall"),
+    Section("System", Icons.Filled.SettingsSuggest, "Updates, backup, uninstall"),
     Section("Support", Icons.Filled.Favorite, "Donate"),
 )
 
@@ -336,6 +338,27 @@ private fun SystemSection(vm: MainViewModel) {
             scope.launch { withContext(Dispatchers.IO) { Backup.saveDaily(context, uri) } }   // the first one at once
         }
     }
+
+    Heading("Updates")
+    Card {
+        Title("Version")
+        Note(if (BuildConfig.SELF_UPDATE) "You have GameDeck ${BuildConfig.VERSION_NAME}. New versions come from github.com/athathin/GameDeck-Android."
+             else "You have GameDeck Beta ${BuildConfig.VERSION_NAME}. The Beta doesn't update itself.")
+        if (BuildConfig.SELF_UPDATE) {
+            val state = vm.update
+            FlowRow2 {
+                when (state) {
+                    is UpdateState.Available -> SmallButton("Install ${state.release.version}") { vm.installUpdate(state.release) }
+                    is UpdateState.NeedsPermission -> SmallButton("Install ${state.release.version}") { vm.installUpdate(state.release) }
+                    else -> SmallButton(if (state is UpdateState.Checking) "Checking…" else "Check for updates") { vm.checkForUpdates(manual = true) }
+                }
+            }
+            state.text?.let { Note(it, Modifier.padding(top = 8.dp)) }
+        }
+    }
+    if (BuildConfig.SELF_UPDATE)
+        SwitchCard("Look for updates automatically", "Once a day when GameDeck opens; you're asked before anything is installed",
+                   AppSettings.autoUpdate, AppSettings::setAutoUpdate)
 
     Heading("Backup")
     Card {

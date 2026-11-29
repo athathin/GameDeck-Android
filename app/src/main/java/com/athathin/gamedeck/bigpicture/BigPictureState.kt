@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.getValue
@@ -22,7 +23,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.athathin.gamedeck.BuildConfig
 import com.athathin.gamedeck.MainViewModel
+import com.athathin.gamedeck.UpdateState
 import com.athathin.gamedeck.Where
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Game
@@ -798,6 +801,25 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 }
                 if (vm.savedPcs.isEmpty()) add(SettingRow("No PC paired yet"))
                 add(SettingRow("Pairing a new PC, removing one, backups", "Those are in the Settings tab outside Big Picture (they need the touch screen)"))
+            }
+        },
+        SettingsSection("System", Icons.Filled.SettingsSuggest) {
+            buildList {
+                add(heading("Updates"))
+                add(SettingRow("Version", null, value = { if (BuildConfig.SELF_UPDATE) BuildConfig.VERSION_NAME else "${BuildConfig.VERSION_NAME}  Beta" }))
+                if (BuildConfig.SELF_UPDATE) {
+                    add(toggle("Look for updates automatically", "Once a day when GameDeck opens; you're asked before anything is installed",
+                        { AppSettings.autoUpdate }, AppSettings::setAutoUpdate))
+                    val state = vm.update
+                    val newer = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.NeedsPermission)?.release
+                    add(if (newer != null)
+                            SettingRow("GameDeck ${newer.version} is available", state.text, button = "Install", activate = { vm.installUpdate(newer) })
+                        else
+                            SettingRow("Check for updates", state.text ?: "From github.com/athathin/GameDeck-Android", button = "Check now",
+                                activate = { vm.checkForUpdates(manual = true) }))
+                } else {
+                    add(SettingRow("Updates", "The Beta doesn't update itself"))
+                }
             }
         },
     )
