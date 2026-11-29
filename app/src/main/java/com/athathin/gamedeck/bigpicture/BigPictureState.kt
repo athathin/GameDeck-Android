@@ -367,11 +367,17 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     var askIndex by mutableIntStateOf(0)
 
     /** Where a question goes back to when it closes: the settings it was asked from, or the games (from the power panel). */
-    private var askBackTo = Overlay.Settings
+    private var askBackTo by mutableStateOf(Overlay.Settings)
+    /** The smaller line under the question ("Cancel on the PC stops it"), or null. */
+    var askMessage by mutableStateOf<String?>(null)
+        private set
+    /** Whether the question was asked from the settings, so they stay behind it (else the games do). */
+    val askOverSettings get() = askBackTo == Overlay.Settings
 
     /** Asks [title]; the selection starts on the last answer ("Cancel"), so a quick A press never removes anything. */
-    private fun ask(title: String, rows: List<ListRow>, backTo: Overlay = Overlay.Settings) {
+    private fun ask(title: String, rows: List<ListRow>, backTo: Overlay = Overlay.Settings, message: String? = null) {
         askTitle = title
+        askMessage = message
         askRows = rows
         askIndex = rows.indexOfLast { it.activate != null }.coerceAtLeast(0)
         askBackTo = backTo
@@ -379,10 +385,10 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     }
 
     /** "Turn off ATHATHIN?" from the power panel: [action] or Cancel, then back to the games. */
-    private fun confirmThen(title: String, action: String, run: () -> Unit) = ask(title, listOf(
+    private fun confirmThen(title: String, message: String?, action: String, run: () -> Unit) = ask(title, listOf(
         ListRow(action, activate = { run(); closeOverlay() }),
         ListRow("Cancel", activate = ::closeOverlay),
-    ), backTo = Overlay.None)
+    ), backTo = Overlay.None, message = message)
 
     // ---------- what only the activity can do (it sets these): Android's QR scanner and file pickers ----------
 
@@ -642,17 +648,17 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 val game = vm.nowPlaying.name ?: "the game"
                 if (vm.nowPlaying.playing && !vm.closingGame)
                     add(ListRow("Close $game on $name", activate = {
-                        confirmThen("Close $game? (it may ask to save on $name)", "Close") { vm.closeGame() }
+                        confirmThen("Close $game?", "It may ask to save on $name first.", "Close") { vm.closeGame() }
                     }))
                 if (vm.closeStuck)
                     add(ListRow("Close $game anyway", activate = {
-                        confirmThen("Close $game anyway? Anything not saved is lost.", "Close anyway") { vm.closeGame(force = true) }
+                        confirmThen("Close $game anyway?", "Anything not saved is lost.", "Close anyway") { vm.closeGame(force = true) }
                     }))
                 add(ListRow("Put $name to sleep", activate = {
-                    confirmThen("Put $name to sleep? (60 seconds first: Cancel on the PC stops it)", "Sleep") { vm.power("sleep") }
+                    confirmThen("Put $name to sleep?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Sleep") { vm.power("sleep") }
                 }))
                 add(ListRow("Turn off $name", activate = {
-                    confirmThen("Turn off $name? (60 seconds first: Cancel on the PC stops it)", "Turn off") { vm.power("shutdown") }
+                    confirmThen("Turn off $name?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Turn off") { vm.power("shutdown") }
                 }))
             }
         }

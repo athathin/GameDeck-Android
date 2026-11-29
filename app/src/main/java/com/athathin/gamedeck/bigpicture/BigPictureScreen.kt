@@ -157,9 +157,9 @@ fun BigPictureScreen(state: BigPictureState) {
                 Overlay.Power -> CenterList(state, "Power", state.powerRows(), state.powerIndex)
                 Overlay.Leave -> CenterList(state, "Leave Big Picture?", state.leaveRows(), state.leaveIndex)
                 Overlay.Settings -> SettingsPage(state)
-                Overlay.Ask -> {   // a question from the settings ("Remove this PC?"), over them
-                    SettingsPage(state)
-                    CenterList(state, state.askTitle, state.askRows, state.askIndex)
+                Overlay.Ask -> {   // a question ("Remove this PC?"), over the settings when asked from them, else over the games
+                    if (state.askOverSettings) SettingsPage(state)
+                    CenterList(state, state.askTitle, state.askRows, state.askIndex, state.askMessage)
                 }
                 Overlay.None -> {}
             }
@@ -653,15 +653,24 @@ private fun SidePanel(state: BigPictureState, title: String, rows: List<ListRow>
 }
 
 @Composable
-private fun CenterList(state: BigPictureState, title: String, rows: List<ListRow>, selected: Int) {
+private fun CenterList(state: BigPictureState, title: String, rows: List<ListRow>, selected: Int, message: String? = null) {
+    val l = state.labels
     Scrim(onClick = { state.closeOverlay() }) {
         Column(
             Modifier.align(Alignment.Center).width(380.dp).clip(RoundedCornerShape(14.dp)).background(Deck.Panel)
                 .clickable(remember { MutableInteractionSource() }, null) {}.padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
+            Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text, textAlign = TextAlign.Center,
+                 modifier = Modifier.padding(horizontal = 28.dp))
+            message?.let {
+                Text(it, fontSize = 15.sp, color = Deck.Muted, textAlign = TextAlign.Center,
+                     modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 6.dp))
+            }
             Rows(state, rows, selected, Modifier.padding(top = 8.dp))
+            HintRow(state, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), listOf(
+                Triple(l.confirm, "Choose", Pad.Confirm), Triple(l.back, "Cancel", Pad.Back),
+            ))
         }
     }
 }
