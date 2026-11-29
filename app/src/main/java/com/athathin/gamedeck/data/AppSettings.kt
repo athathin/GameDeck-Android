@@ -22,6 +22,15 @@ object AppSettings {
     /** Break reminder choices, in minutes of one session (0 = off). */
     val BreakChoices = listOf(0, 60, 90, 120, 180)
 
+    /** Big Picture's sizes (Settings › Appearance › Size), like the PC's: Normal, Large, Extra large. */
+    val Scales = listOf(1.0f to "Normal", 1.2f to "Large", 1.4f to "Extra large")
+
+    /** Minutes without input before Big Picture's screen saver starts (0 = never), the PC's choices. */
+    val ScreenSaverChoices = listOf(0, 5, 10, 20, 30)
+
+    /** The volumes of Big Picture's sounds, the PC's steps. */
+    val SoundVolumes = listOf(0.25f, 0.5f, 0.75f, 1f)
+
     private lateinit var prefs: SharedPreferences
 
     fun init(context: Context) {
@@ -35,7 +44,45 @@ object AppSettings {
         accent = prefs.getLong("accent", Accents[0].second)
         lowBattery = prefs.getBoolean("lowBattery", true)
         backupFolder = prefs.getString("backupFolder", null)
+        bpScale = prefs.getFloat("bpScale", 1f).takeIf { s -> Scales.any { it.first == s } } ?: 1f
+        screenSaverMinutes = prefs.getInt("screenSaverMinutes", 10).takeIf { it in ScreenSaverChoices } ?: 10
+        navSounds = prefs.getBoolean("navSounds", true)
+        soundVolume = prefs.getFloat("soundVolume", 1f).takeIf { it in SoundVolumes } ?: 1f
+        swapConfirmBack = prefs.getBoolean("swapConfirmBack", false)
+        bpOnController = prefs.getBoolean("bpOnController", true)
     }
+
+    // ---------- Big Picture (the controller mode) ----------
+
+    /** How big Big Picture draws everything (one of [Scales]). */
+    var bpScale by mutableStateOf(1f)
+        private set
+
+    /** Big Picture's screen saver after this many minutes without input (0 = off). */
+    var screenSaverMinutes by mutableStateOf(10)
+        private set
+
+    /** Big Picture's sounds: moving, selecting, going back, starting a game. */
+    var navSounds by mutableStateOf(true)
+        private set
+
+    var soundVolume by mutableStateOf(1f)
+        private set
+
+    /** Confirm with B, go back with A (the Nintendo arrangement, on any controller). */
+    var swapConfirmBack by mutableStateOf(false)
+        private set
+
+    /** Big Picture opens by itself when a controller connects while GameDeck is open (or is connected when it opens). */
+    var bpOnController by mutableStateOf(true)
+        private set
+
+    @JvmName("saveBpScale") fun setBpScale(scale: Float) { bpScale = scale; prefs.edit().putFloat("bpScale", scale).apply() }
+    @JvmName("saveScreenSaverMinutes") fun setScreenSaverMinutes(minutes: Int) { screenSaverMinutes = minutes; prefs.edit().putInt("screenSaverMinutes", minutes).apply() }
+    @JvmName("saveNavSounds") fun setNavSounds(on: Boolean) { navSounds = on; prefs.edit().putBoolean("navSounds", on).apply() }
+    @JvmName("saveSoundVolume") fun setSoundVolume(volume: Float) { soundVolume = volume; prefs.edit().putFloat("soundVolume", volume).apply() }
+    @JvmName("saveSwapConfirmBack") fun setSwapConfirmBack(on: Boolean) { swapConfirmBack = on; prefs.edit().putBoolean("swapConfirmBack", on).apply() }
+    @JvmName("saveBpOnController") fun setBpOnController(on: Boolean) { bpOnController = on; prefs.edit().putBoolean("bpOnController", on).apply() }
 
     /** "Game on!": a notice when a game is started from GameDeck. */
     var launchNotice by mutableStateOf(true)
@@ -90,6 +137,9 @@ object AppSettings {
         "launchNotice" to launchNotice.toString(), "askLeftOff" to askLeftOff.toString(),
         "weeklyRecap" to weeklyRecap.toString(), "breakMinutes" to breakMinutes.toString(),
         "theme" to theme.name, "accent" to accent.toString(), "lowBattery" to lowBattery.toString(),
+        "bpScale" to bpScale.toString(), "screenSaverMinutes" to screenSaverMinutes.toString(),
+        "navSounds" to navSounds.toString(), "soundVolume" to soundVolume.toString(),
+        "swapConfirmBack" to swapConfirmBack.toString(), "bpOnController" to bpOnController.toString(),
     )
 
     /** Puts back what [export] saved (unknown or broken values keep the current setting). */
@@ -101,5 +151,11 @@ object AppSettings {
         values["theme"]?.let { runCatching { ThemeChoice.valueOf(it) }.getOrNull() }?.let(::setTheme)
         values["accent"]?.toLongOrNull()?.takeIf { a -> Accents.any { it.second == a } }?.let(::setAccent)
         values["lowBattery"]?.toBooleanStrictOrNull()?.let(::setLowBattery)
+        values["bpScale"]?.toFloatOrNull()?.takeIf { s -> Scales.any { it.first == s } }?.let(::setBpScale)
+        values["screenSaverMinutes"]?.toIntOrNull()?.takeIf { it in ScreenSaverChoices }?.let(::setScreenSaverMinutes)
+        values["navSounds"]?.toBooleanStrictOrNull()?.let(::setNavSounds)
+        values["soundVolume"]?.toFloatOrNull()?.takeIf { it in SoundVolumes }?.let(::setSoundVolume)
+        values["swapConfirmBack"]?.toBooleanStrictOrNull()?.let(::setSwapConfirmBack)
+        values["bpOnController"]?.toBooleanStrictOrNull()?.let(::setBpOnController)
     }
 }

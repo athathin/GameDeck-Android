@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Favorite
@@ -66,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.athathin.gamedeck.MainViewModel
+import com.athathin.gamedeck.bigpicture.NavSound
+import com.athathin.gamedeck.bigpicture.NavSounds
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Backup
 import com.athathin.gamedeck.data.Notices
@@ -81,8 +84,9 @@ private data class Section(val name: String, val icon: ImageVector, val summary:
 private val sections = listOf(
     Section("General", Icons.Filled.Settings, "Notices, where you left off, weekly recap, breaks"),
     Section("Library", Icons.Filled.LibraryBooks, "Find the phone's games, play time"),
-    Section("Appearance", Icons.Filled.Brush, "Theme and accent color"),
-    Section("Controller", Icons.Filled.SportsEsports, "Battery warning"),
+    Section("Appearance", Icons.Filled.Brush, "Theme, accent color, Big Picture's size and screen saver"),
+    Section("Sound", Icons.AutoMirrored.Filled.VolumeUp, "Big Picture's sounds"),
+    Section("Controller", Icons.Filled.SportsEsports, "Big Picture, buttons, battery warning"),
     Section("PCs", Icons.Filled.Computer, "Your paired PCs"),
     Section("System", Icons.Filled.SettingsSuggest, "Backup, uninstall"),
     Section("Support", Icons.Filled.Favorite, "Donate"),
@@ -90,7 +94,7 @@ private val sections = listOf(
 
 /** The Settings tab: the sections (like the left column on the PC), each opening its own page. */
 @Composable
-fun SettingsView(vm: MainViewModel, onChooseGames: () -> Unit) {
+fun SettingsView(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: () -> Unit) {
     val open = vm.settingsSection
     if (open == null) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -125,7 +129,8 @@ fun SettingsView(vm: MainViewModel, onChooseGames: () -> Unit) {
                 "General" -> General(vm)
                 "Library" -> LibrarySection(vm, onChooseGames)
                 "Appearance" -> Appearance()
-                "Controller" -> Controller()
+                "Sound" -> Sound()
+                "Controller" -> Controller(onBigPicture)
                 "PCs" -> Pcs(vm)
                 "System" -> SystemSection(vm)
                 "Support" -> Support()
@@ -221,10 +226,51 @@ private fun Appearance() {
             }
         }
     }
+    Heading("Big Picture")
+    Card {
+        Title("Size")
+        Note("Bigger is easier to read from further away.")
+        Choices(AppSettings.Scales.map { it.first }, AppSettings.bpScale,
+                label = { s -> AppSettings.Scales.first { it.first == s }.second }, onPick = AppSettings::setBpScale)
+    }
+    Card {
+        Title("Screen saver")
+        Note("Fades to black with your covers moving around, against burn-in. Any button wakes it.")
+        Choices(AppSettings.ScreenSaverChoices, AppSettings.screenSaverMinutes,
+                label = { if (it == 0) "Off" else " min" }, onPick = AppSettings::setScreenSaverMinutes)
+    }
 }
 
 @Composable
-private fun Controller() {
+private fun Sound() {
+    Heading("Big Picture")
+    SwitchCard("Sounds", "Moving, selecting, going back, starting a game.", AppSettings.navSounds) {
+        AppSettings.setNavSounds(it)
+        if (it) NavSounds.play(NavSound.Select)
+    }
+    if (AppSettings.navSounds) {
+        Card {
+            Title("Volume")
+            Choices(AppSettings.SoundVolumes, AppSettings.soundVolume, label = { "%" }) {
+                AppSettings.setSoundVolume(it)
+                NavSounds.play(NavSound.Move)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Controller(onBigPicture: () -> Unit) {
+    Heading("Big Picture")
+    Card {
+        Title("Big Picture mode")
+        Note("The library full screen with large tiles, made for a controller. Like on the PC.")
+        SmallButton("Open Big Picture", Modifier.padding(top = 10.dp), onClick = onBigPicture)
+    }
+    SwitchCard("Open Big Picture when a controller connects", "Also when GameDeck opens with a controller connected. The controller's Home button opens it too.",
+               AppSettings.bpOnController, AppSettings::setBpOnController)
+    SwitchCard("Confirm with B, go back with A", "The Nintendo arrangement, on any controller.",
+               AppSettings.swapConfirmBack, AppSettings::setSwapConfirmBack)
     Heading("Battery")
     if (Build.VERSION.SDK_INT >= 31) {
         SwitchCard("Warn when the controller's battery is low",
@@ -234,7 +280,6 @@ private fun Controller() {
     } else {
         Card { Note("This phone's Android is too old to tell a controller's battery (Android 12 or later is needed).") }
     }
-    Note("More controller settings come with Big Picture mode.", Modifier.padding(start = 4.dp, top = 4.dp))
 }
 
 @Composable

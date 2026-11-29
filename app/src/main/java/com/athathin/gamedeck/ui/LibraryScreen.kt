@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,7 +82,7 @@ import java.time.format.DateTimeFormatter
 
 /** The library: the phone's own games and (when paired) the PC's. Tabs, search, "now playing", and the covers. */
 @Composable
-fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
+fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val shown = vm.shownGames()
     val pcName = vm.pc?.name
@@ -93,6 +94,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
                 Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                 Text(if (pcName != null) "This phone and $pcName" else "This phone", fontSize = 13.sp, color = Deck.Muted)
             }
+            IconButton(onClick = onBigPicture) { Icon(Icons.Filled.SportsEsports, "Big Picture", tint = Deck.Muted) }
             IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = Deck.Muted) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Deck.Muted) }
@@ -123,7 +125,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
 
         when (vm.tab) {
             Tab.Stats -> { StatsView(vm); return@Column }
-            Tab.Settings -> { SettingsView(vm, onChooseGames); return@Column }
+            Tab.Settings -> { SettingsView(vm, onChooseGames, onBigPicture); return@Column }
             else -> {}
         }
 

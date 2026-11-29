@@ -4,6 +4,20 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.content.pm.ActivityInfo
+import android.hardware.input.InputManager
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import com.athathin.gamedeck.bigpicture.BigPictureScreen
+import com.athathin.gamedeck.bigpicture.Controllers
+import com.athathin.gamedeck.data.AppSettings
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +57,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleLink(intent)
 
+        // Big Picture's way out (Power › Exit Big Picture, or Back), and Power › Close GameDeck
+        vm.bigPicture.onLeave = vm::closeBigPicture
+        vm.bigPicture.onQuit = { vm.closeBigPicture(); finishAndRemoveTask() }
+
+        // opened with a controller already connected (once per start, so leaving Big Picture sticks)
+        if (savedInstanceState == null && AppSettings.bpOnController && Controllers.connected(this).isNotEmpty()) vm.openBigPicture()
+
         setContent {
             GameDeckTheme {
                 var choosing by rememberSaveable { mutableStateOf(false) }
@@ -64,6 +85,13 @@ class MainActivity : ComponentActivity() {
                         askNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
 
+                // Big Picture: sideways, full screen, the screen kept on (its own screen saver guards against burn-in)
+                LaunchedEffect(vm.bigPictureOpen) { bigPictureWindow(vm.bigPictureOpen) }
+                if (vm.bigPictureOpen) {
+                    BigPictureScreen(vm.bigPicture)
+                    return@GameDeckTheme
+                }
+
                 LeftOffDialog(vm)
                 RemovePcDialog(vm)
 
@@ -79,7 +107,7 @@ class MainActivity : ComponentActivity() {
                             ChooseGamesScreen(vm, onBack = { choosing = false })
                         }
                         else -> {
-                            LibraryScreen(vm, onChooseGames = { choosing = true })
+                            LibraryScreen(vm, onChooseGames = { choosing = true }, onBigPicture = vm::openBigPicture)
                             vm.openGame?.let { game ->
                                 BackHandler(onBack = vm::close)
                                 GameSheet(game, vm)
@@ -94,6 +122,87 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()   // back from a game, or from Android's usage access screen
+        if (vm.bigPictureOpen) { vm.bigPicture.noteInput(); vm.bigPicture.refreshControllers() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        vm.bigPicture.input.reset()   // (a stick held while a game opens must not keep moving the selection)
+    }
+
+    // ---------- Big Picture and the controllers ----------
+
+    private val controllerListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) {
+            val device = InputDevice.getDevice(deviceId) ?: return
+            if (!Controllers.isController(device)) return
+            if (AppSettings.bpOnController && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) vm.openBigPicture()
+            vm.bigPicture.refreshControllers()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) = vm.bigPicture.refreshControllers()
+        override fun onInputDeviceChanged(deviceId: Int) = vm.bigPicture.refreshControllers()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        getSystemService(InputManager::class.java).registerInputDeviceListener(controllerListener, null)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        getSystemService(InputManager::class.java).unregisterInputDeviceListener(controllerListener)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (vm.bigPictureOpen) {
+            if (vm.bigPicture.onKeyboardKey(event) || vm.bigPicture.input.onKey(event)) return true
+        } else if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            if (event.action == KeyEvent.ACTION_UP) vm.openBigPicture()   // a controller's Home button opens Big Picture, like on the PC
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * After a touch Android is in "touch mode", and the first D-pad press only takes it out of it (that press never reaches the
+     * app). In Big Picture the screen leaves touch mode itself right after each touch, so no press of the controller is lost.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        if (vm.bigPictureOpen && (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL))
+            window.decorView.post(::leaveTouchMode)
+        return handled
+    }
+
+    private fun leaveTouchMode() {
+        if (vm.bigPictureOpen && window.decorView.isInTouchMode) window.decorView.requestFocusFromTouch()
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (vm.bigPictureOpen && vm.bigPicture.input.onMotion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    /** Big Picture's window: held sideways, without the system bars, the screen kept on. Back to normal when it closes. */
+    private fun bigPictureWindow(open: Boolean) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        if (open) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // Big Picture draws its own selection: the views inside never take Android's focus (and its focus rings)
+            (window.decorView as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            window.decorView.isFocusableInTouchMode = true
+            window.decorView.post(::leaveTouchMode)
+        } else {
+            (window.decorView as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            window.decorView.isFocusableInTouchMode = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            vm.bigPicture.input.reset()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

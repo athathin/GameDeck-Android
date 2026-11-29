@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.athathin.gamedeck.bigpicture.BigPictureState
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Background
 import com.athathin.gamedeck.data.CombinedStats
@@ -118,6 +119,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var polling: Job? = null
+
+    // ---------- Big Picture (the controller mode) ----------
+
+    /** True while Big Picture fills the screen instead of the touch screens. */
+    var bigPictureOpen by mutableStateOf(false)
+        private set
+
+    val bigPicture = BigPictureState(app, this, viewModelScope)
+
+    fun openBigPicture() {
+        if (bigPictureOpen) return
+        close()
+        bigPictureOpen = true
+        bigPicture.opened()
+    }
+
+    fun closeBigPicture() {
+        bigPictureOpen = false
+    }
 
     init {
         refreshPc()   // (the phone's games are read by onResume, which runs right after the start too)
