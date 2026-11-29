@@ -123,6 +123,12 @@ fun LibraryScreen(vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        // above the grid, not in it: a grid keeps its place on the first game, so a banner arriving after the games would be
+        // put above what is on screen, out of sight
+        if (vm.nowPlaying.playing) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { NowPlayingBanner(vm) }
+        }
+
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
             contentPadding = PaddingValues(16.dp),
@@ -130,10 +136,6 @@ fun LibraryScreen(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (vm.nowPlaying.playing) {
-                item(span = { GridItemSpan(maxLineSpan) }) { NowPlayingBanner(vm) }
-            }
-
             vm.problem?.let { problem ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(problem, color = Deck.Bad, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
@@ -165,7 +167,8 @@ fun LibraryScreen(vm: MainViewModel) {
 private fun NowPlayingBanner(vm: MainViewModel) {
     val now = vm.nowPlaying
     val since = now.sinceUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    val minutes = since?.let { Duration.between(it, Instant.now()).seconds } ?: 0
+    val seconds = since?.let { Duration.between(it, Instant.now()).seconds } ?: 0
+    val howLong = if (seconds < 60) "just started" else "for ${formatPlaytime(seconds)}"
 
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Deck.AccentSoft)
@@ -178,7 +181,7 @@ private fun NowPlayingBanner(vm: MainViewModel) {
         Spacer(Modifier.width(12.dp))
         Column {
             Text("Playing ${now.name}", fontWeight = FontWeight.SemiBold, color = Deck.Text)
-            Text("on ${vm.pc?.name ?: "the PC"} for ${formatPlaytime(minutes)}", fontSize = 13.sp, color = Deck.Muted)
+            Text("on ${vm.pc?.name ?: "the PC"}, $howLong", fontSize = 13.sp, color = Deck.Muted)
         }
     }
 }

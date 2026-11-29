@@ -62,6 +62,6 @@ class MainActivity : ComponentActivity() {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(this, options).startScan()
             .addOnSuccessListener { code -> vm.pairWith(code.rawValue) }
-            .addOnFailureListener { vm.pairWith(null) }
+            .addOnFailureListener { vm.scannerUnavailable() }
     }
 }

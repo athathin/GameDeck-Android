@@ -111,6 +111,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The scanner of Google Play services couldn't open: on a phone it is downloaded the first time it is needed (it can take a
+     * moment), and phones without Play services don't have it at all.
+     */
+    fun scannerUnavailable() {
+        pairError = "The QR scanner isn't ready (Google Play services downloads it the first time). Try again in a minute, " +
+                    "or on the PC click \"Copy the pairing link\", send it to this phone and use \"Paste a pairing link\"."
+    }
+
     private fun connect(saved: SavedPc) {
         pc = saved
         api = apiFor(saved).also { images = imagesFor(it) }
