@@ -488,7 +488,7 @@ private fun DetailsPage(state: BigPictureState) {
                         resume -> "Playing"
                         game.onPhone -> "Play"
                         vm.waking != null && vm.waking == itsPc?.fingerprint -> "Turning on $pcLabel…"
-                        itsPc != null && itsPc.fingerprint in vm.awayPcs && vm.canWake(itsPc) -> "Turn on $pcLabel and play"
+                        vm.canTurnOn(itsPc) ->"Turn on $pcLabel and play"
                         else -> "Play on $pcLabel"
                     }
                     PageButton(label, selected = state.detailsOnPlay, pressed = state.pressingPlay, icon = Icons.Filled.PlayArrow) {

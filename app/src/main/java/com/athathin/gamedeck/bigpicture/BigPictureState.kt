@@ -358,7 +358,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         overlay = if (overlay == Overlay.Ask) askBackTo else Overlay.None
     }
 
-    // ---------- a question asked from the settings: its title and its answers ----------
+    // ---------- a question (from the settings or the power panel): its title and its answers ----------
 
     var askTitle by mutableStateOf("")
         private set
@@ -655,10 +655,10 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                         confirmThen("Close $game anyway?", "Anything not saved is lost.", "Close anyway") { vm.closeGame(force = true) }
                     }))
                 add(ListRow("Put $name to sleep", activate = {
-                    confirmThen("Put $name to sleep?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Sleep") { vm.power("sleep") }
+                    confirmThen("Put $name to sleep?", vm.countdownNote(name), "Sleep") { vm.power("sleep") }
                 }))
                 add(ListRow("Turn off $name", activate = {
-                    confirmThen("Turn off $name?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Turn off") { vm.power("shutdown") }
+                    confirmThen("Turn off $name?", vm.countdownNote(name), "Turn off") { vm.power("shutdown") }
                 }))
             }
         }

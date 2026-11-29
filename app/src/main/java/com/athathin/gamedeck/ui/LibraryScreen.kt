@@ -109,7 +109,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                         if (connected.fingerprint !in vm.awayPcs) {
                             DropdownMenuItem(text = { Text("Put $name to sleep") }, onClick = {
                                 menu = false
-                                vm.ask("Put $name to sleep?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Sleep") { vm.power("sleep") }
+                                vm.ask("Put $name to sleep?", vm.countdownNote(name), "Sleep") { vm.power("sleep") }
                             })
                             DropdownMenuItem(text = { Text("Turn off $name") }, onClick = {
                                 menu = false
@@ -124,7 +124,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                             DropdownMenuItem(text = { Text("Connect to ${vm.label(saved)}") }, onClick = { menu = false; vm.connectTo(saved) })
                     }
                     // the PCs that are off (and said where they can be woken)
-                    for (saved in vm.savedPcs) if (saved.fingerprint in vm.awayPcs && vm.canWake(saved))
+                    for (saved in vm.savedPcs) if (vm.canTurnOn(saved))
                         DropdownMenuItem(text = { Text("Turn on ${vm.label(saved)}") }, onClick = { menu = false; vm.wake(saved) })
                     DropdownMenuItem(text = { Text("Pair a new PC") }, onClick = { menu = false; vm.startPairing() })
                 }
@@ -192,10 +192,8 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(problem, color = Deck.Bad, textAlign = TextAlign.Center)
                         // it's off: turn it on from here (it said where, the last time it was on)
-                        val away = vm.pc?.takeIf { it.fingerprint in vm.awayPcs }
-                        if (vm.canWake(away) && vm.waking == null) {
-                            TextButton(onClick = { vm.wake(away!!) }) { Text("Turn on ${vm.label(away!!)}", color = Deck.Accent) }
-                        }
+                        val away = vm.pc?.takeIf { vm.canTurnOn(it) && vm.waking == null }
+                        if (away != null) TextButton(onClick = { vm.wake(away) }) { Text("Turn on ${vm.label(away)}", color = Deck.Accent) }
                     }
                 }
             }

@@ -616,6 +616,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** It can be turned on from here: it said where while it was on. */
     fun canWake(saved: SavedPc?): Boolean = saved != null && saved.wake.isNotEmpty()
 
+    /** It is off or away (didn't answer last time) and can be turned on from here. */
+    fun canTurnOn(saved: SavedPc?): Boolean = saved != null && saved.fingerprint in awayPcs && canWake(saved)
+
     /**
      * Turns the PC on (Wake-on-LAN), then waits for GameDeck there to answer (up to 2½ minutes: Windows starting, then GameDeck),
      * and loads its library. [then] runs once it answers (Play on a game of a PC that was off).
@@ -666,29 +669,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = pcName ?: "the PC"
         closingGame = true
         closeStuck = false
-        viewModelScope.launch {
-            try {
-                if (api.closeGame(force) == "none") {
-                    showNotice("No game is running on $name.")
-                    nowPlaying = NowPlaying()
-                } else {
-                    repeat(15) {   // (up to 45 seconds: it may be saving)
-                        delay(3_000)
-                        runCatching { nowPlaying = api.nowPlaying() }
-                        if (!nowPlaying.playing) {
-                            showNotice("Closed.")
-                            return@launch
-                        }
-                    }
-                    closeStuck = true
-                }
-            } catch (e: PcException) {
-                showNotice(olderGameDeck(e, name))
-            } catch (e: Exception) {
-                if (e is NotPairedException) handle(e) else showNotice("Couldn't reach $name.")
-            } finally {
-                closingGame = false
+        onPc(name, finally = { closingGame = false }) {
+            if (api.closeGame(force) == "none") {
+                showNotice("No game is running on $name.")
+                nowPlaying = NowPlaying()
+                return@onPc
             }
+            repeat(15) {   // (up to 45 seconds: it may be saving)
+                delay(3_000)
+                runCatching { nowPlaying = api.nowPlaying() }
+                if (!nowPlaying.playing) {
+                    showNotice("Closed.")
+                    return@onPc
+                }
+            }
+            closeStuck = true
         }
     }
 
@@ -696,23 +691,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun power(action: String) {
         val api = api ?: return
         val name = pcName ?: "the PC"
+        onPc(name) {
+            val seconds = api.power(action).seconds.takeIf { it > 0 } ?: 60
+            val what = if (action == "sleep") "goes to sleep" else "turns off"
+            showNotice("$name $what in $seconds seconds (Cancel on the PC stops it).")
+        }
+    }
+
+    /**
+     * Something asked of the PC [name] (closing its game, sleep...): what went wrong is said in a notice. A GameDeck too old
+     * for it answers "Not found": then it says to update it, rather than a puzzling "Not found."
+     */
+    private fun onPc(name: String, finally: () -> Unit = {}, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                val answer = api.power(action)
-                val seconds = answer.seconds.takeIf { it > 0 } ?: 60
-                showNotice(if (action == "sleep") "$name goes to sleep in $seconds seconds (Cancel on the PC stops it)."
-                           else "$name turns off in $seconds seconds (Cancel on the PC stops it).")
+                block()
+            } catch (e: NotPairedException) {
+                handle(e)
             } catch (e: PcException) {
-                showNotice(olderGameDeck(e, name))
+                showNotice(if (e.message == "Not found.") "Update GameDeck on $name to do this from the phone." else e.message ?: "It didn't work.")
             } catch (e: Exception) {
-                if (e is NotPairedException) handle(e) else showNotice("Couldn't reach $name.")
+                showNotice("Couldn't reach $name.")
+            } finally {
+                finally()
             }
         }
     }
 
-    /** "Not found" from a GameDeck too old for it: say to update it, rather than a puzzling "Not found." */
-    private fun olderGameDeck(e: PcException, name: String) =
-        if (e.message == "Not found.") "Update GameDeck on $name to do this from the phone." else e.message ?: "It didn't work."
+    /** The question's small print before sleep or shutdown (the same on the touch screens and in Big Picture). */
+    fun countdownNote(name: String) = "$name counts down for 60 seconds first: Cancel on the PC stops it."
 
     private fun showNotice(text: String) {
         notice = text
@@ -891,7 +898,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = label(saved)
 
         // its PC is off (it didn't answer last time): turn it on first, then start the game
-        if (saved.fingerprint in awayPcs && canWake(saved)) {
+        if (canTurnOn(saved)) {
             launchMessage = null
             wake(saved) { play(game) }
             return

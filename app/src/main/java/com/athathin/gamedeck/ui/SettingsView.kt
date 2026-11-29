@@ -326,7 +326,7 @@ private fun Pcs(vm: MainViewModel) {
             }
             FlowRow2 {
                 if (connected) SmallButton("Disconnect", onClick = vm::disconnect) else SmallButton("Connect") { vm.connectTo(saved) }
-                if (saved.fingerprint in vm.awayPcs && vm.canWake(saved) && vm.waking == null) SmallButton("Turn on") { vm.wake(saved) }
+                if (vm.canTurnOn(saved) && vm.waking == null)SmallButton("Turn on") { vm.wake(saved) }
                 SmallButton("Rename") { renaming = saved }
                 SmallButton("Remove device", danger = true) { vm.removingPc = saved }
             }

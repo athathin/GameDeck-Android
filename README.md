@@ -13,8 +13,13 @@ everywhere.
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
 - See what's playing on the PC right now.
-- **Several PCs**: pair with each of them, and switch between them with the chips above the library (All · each PC ·
-  Phone), or in Big Picture's filters. Two PCs with the same name? Rename them on the phone (Settings › PCs › Rename).
+- **Several PCs**: pair with each of them. **All** shows every PC's games together (each says which PC it is on); the chips
+  above the library (All · each PC · Phone), or Big Picture's filters, show one. Two PCs with the same name? Rename them on
+  the phone (Settings › PCs › Rename).
+- A PC that is off keeps its games in the library, as they were the last time, and **Turn on** wakes it (Wake-on-LAN, if
+  its network card allows it); **Play** on one of its games turns it on first.
+- **Close** the game running on the PC, or put the PC to **sleep** or **turn it off**, from the phone. The PC counts down
+  60 seconds first, so someone at it can cancel.
 
 **Your phone's games**
 - Finds the games installed on your phone, with covers, and counts how long you play them (allow **usage access** once).
@@ -35,7 +40,8 @@ everywhere.
 
 - Android 8.0 or newer.
 - For the PC part: [GameDeck](https://github.com/athathin/GameDeck/releases/latest) 1.7.0 or newer on a Windows PC, with
-  **Remote** turned on, and the phone on the same home network (Wi-Fi) as the PC.
+  **Remote** turned on, and the phone on the same home network (Wi-Fi) as the PC. Turning the PC on, closing its game,
+  sleep and shutdown need GameDeck 1.8.0 or newer.
 
 ## Download
 
