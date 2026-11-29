@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,7 +88,7 @@ import java.time.format.DateTimeFormatter
 fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val shown = vm.shownGames()
-    val pcName = vm.pc?.name
+    val pcName = vm.pcName
 
     Column(Modifier.fillMaxSize()) {
         // top bar
@@ -103,11 +105,11 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                     DropdownMenuItem(text = { Text("Choose the phone's games") }, onClick = { menu = false; onChooseGames() })
                     val connected = vm.pc
                     if (connected != null) {
-                        DropdownMenuItem(text = { Text("Disconnect from ${connected.name}") }, onClick = { menu = false; vm.disconnect() })
-                        DropdownMenuItem(text = { Text("Remove ${connected.name}", color = Deck.Bad) }, onClick = { menu = false; vm.removingPc = connected })
+                        DropdownMenuItem(text = { Text("Disconnect from ${vm.label(connected)}") }, onClick = { menu = false; vm.disconnect() })
+                        DropdownMenuItem(text = { Text("Remove ${vm.label(connected)}", color = Deck.Bad) }, onClick = { menu = false; vm.removingPc = connected })
                     } else {
                         for (saved in vm.savedPcs)
-                            DropdownMenuItem(text = { Text("Connect to ${saved.name}") }, onClick = { menu = false; vm.connectTo(saved) })
+                            DropdownMenuItem(text = { Text("Connect to ${vm.label(saved)}") }, onClick = { menu = false; vm.connectTo(saved) })
                     }
                     DropdownMenuItem(text = { Text("Pair a new PC") }, onClick = { menu = false; vm.startPairing() })
                 }
@@ -132,10 +134,17 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
 
         SearchBox(vm.search, onChange = { vm.search = it })
 
-        // where the games are (only worth asking once there are two places)
-        if (pcName != null) {
-            Row(Modifier.padding(start = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (place in Where.entries) Chip(place.label, vm.where == place, small = true) { vm.where = place }
+        // where the games are: everything, one of your PCs (tapping another one switches to it), or this phone; only worth
+        // asking once a PC is paired
+        if (vm.savedPcs.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(Where.All.label, vm.where == Where.All, small = true) { vm.where = Where.All }
+                for (saved in vm.savedPcs) {
+                    val shown = vm.where == Where.Pc && vm.pc?.fingerprint == saved.fingerprint
+                    Chip(vm.label(saved), shown, small = true) { vm.showPc(saved) }
+                }
+                Chip(Where.Phone.label, vm.where == Where.Phone, small = true) { vm.where = Where.Phone }
             }
         }
 
@@ -254,9 +263,9 @@ fun RemovePcDialog(vm: MainViewModel) {
     val target = vm.removingPc ?: return
     AlertDialog(
         onDismissRequest = { vm.removingPc = null },
-        title = { Text("Remove ${target.name}?") },
+        title = { Text("Remove ${vm.label(target)}?") },
         text = {
-            Text("This phone forgets ${target.name}, and GameDeck on ${target.name} removes this phone. " +
+            Text("This phone forgets ${vm.label(target)}, and GameDeck on ${vm.label(target)} removes this phone. " +
                  "To see its games again, you'll pair with a new QR code.\n\n" +
                  "To only stop for now, use Disconnect: the PC stays saved.")
         },
@@ -298,7 +307,7 @@ private fun ConnectPcCard(vm: MainViewModel, onRemove: (SavedPc) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Computer, null, tint = Deck.Muted, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(saved.name, color = Deck.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(vm.label(saved), color = Deck.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { vm.connectTo(saved) }) { Text("Connect", color = Deck.Accent) }
                 TextButton(onClick = { onRemove(saved) }) { Text("Remove", color = Deck.Muted) }
             }
@@ -334,7 +343,7 @@ private fun NowPlayingBanner(vm: MainViewModel) {
         Spacer(Modifier.width(12.dp))
         Column {
             Text("Playing ${now.name}", fontWeight = FontWeight.SemiBold, color = Deck.Text)
-            Text("on ${vm.pc?.name ?: "the PC"}, $howLong", fontSize = 13.sp, color = Deck.Muted)
+            Text("on ${vm.pcName ?: "the PC"}, $howLong", fontSize = 13.sp, color = Deck.Muted)
         }
     }
 }

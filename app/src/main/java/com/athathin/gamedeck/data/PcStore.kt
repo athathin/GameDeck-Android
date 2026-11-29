@@ -13,7 +13,24 @@ data class SavedPc(
     val port: Int,
     val fingerprint: String,
     val token: String,
-)
+    /** The name the user gave it on this phone (Settings › Your PCs › Rename); null: the PC's own name. */
+    val nickname: String? = null,
+) {
+    /** The name it goes by on this phone. */
+    val shownName: String get() = nickname ?: name
+}
+
+/**
+ * The names the PCs are shown with, by fingerprint: their [SavedPc.shownName], and when two have the same one (two PCs called
+ * "ATHATHIN"), a number after the second and later ones ("ATHATHIN 2"), in the order they were paired.
+ */
+fun pcLabels(pcs: List<SavedPc>): Map<String, String> {
+    val seen = mutableMapOf<String, Int>()
+    return pcs.associate { pc ->
+        val count = seen.merge(pc.shownName.lowercase(), 1, Int::plus)!!
+        pc.fingerprint to if (count == 1) pc.shownName else "${pc.shownName} $count"
+    }
+}
 
 /**
  * The PCs this phone is paired with, and which one is connected now (none after "Disconnect": the PC stays saved, and
@@ -35,11 +52,22 @@ class PcStore(context: Context) {
     /** The PC connected now, or null. */
     fun active(): SavedPc? = load().let { saved -> saved.pcs.firstOrNull { it.fingerprint == saved.active } }
 
-    /** Adds the PC (or updates the one with the same certificate) and makes it the connected one. */
-    fun saveAndConnect(pc: SavedPc) = write { s -> Saved(s.pcs.filter { it.fingerprint != pc.fingerprint } + pc, pc.fingerprint) }
+    /** Adds the PC (or updates the one with the same certificate, keeping its name on this phone) and connects to it. */
+    fun saveAndConnect(pc: SavedPc) = write { s ->
+        val known = s.pcs.firstOrNull { it.fingerprint == pc.fingerprint }
+        val kept = if (known != null && pc.nickname == null) pc.copy(nickname = known.nickname) else pc
+        Saved(s.pcs.map { if (it.fingerprint == pc.fingerprint) kept else it } + listOfNotNull(kept.takeIf { known == null }), pc.fingerprint)
+    }
 
-    /** Keeps what changed about a saved PC (the address that answered last). */
-    fun update(pc: SavedPc) = write { s -> s.copy(pcs = s.pcs.map { if (it.fingerprint == pc.fingerprint) pc else it }) }
+    /** Gives a saved PC a name of its own on this phone (blank: back to the PC's own name). */
+    fun rename(fingerprint: String, nickname: String?) = write { s ->
+        s.copy(pcs = s.pcs.map { if (it.fingerprint == fingerprint) it.copy(nickname = nickname?.trim()?.takeIf(String::isNotEmpty)) else it })
+    }
+
+    /** Keeps what changed about a saved PC (the address that answered last); its name on this phone only changes by [rename]. */
+    fun update(pc: SavedPc) = write { s ->
+        s.copy(pcs = s.pcs.map { if (it.fingerprint == pc.fingerprint) pc.copy(nickname = it.nickname) else it })
+    }
 
     fun connect(fingerprint: String) = write { s -> s.copy(active = fingerprint.takeIf { f -> s.pcs.any { it.fingerprint == f } }) }
 

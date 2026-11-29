@@ -283,7 +283,7 @@ private fun GamesRow(state: BigPictureState) {
 }
 
 private fun subtitle(state: BigPictureState, game: Game): String = listOfNotNull(
-    if (game.onPhone) "On this phone" else "On ${state.vm.pc?.name ?: "the PC"}",
+    if (game.onPhone) "On this phone" else "On ${state.vm.pcName ?: "the PC"}",
     if (game.playtimeSeconds > 0) formatPlaytime(game.playtimeSeconds) else "Not played",
     game.lastPlayedUtc?.let { "Played ${ago(it)}" },
 ).joinToString("  ·  ")

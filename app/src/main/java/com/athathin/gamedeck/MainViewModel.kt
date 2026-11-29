@@ -30,6 +30,7 @@ import com.athathin.gamedeck.data.Release
 import com.athathin.gamedeck.data.SyncSession
 import com.athathin.gamedeck.data.Updater
 import com.athathin.gamedeck.data.SavedPc
+import com.athathin.gamedeck.data.pcLabels
 import com.athathin.gamedeck.data.SessionLine
 import com.athathin.gamedeck.data.Stats
 import com.athathin.gamedeck.data.UnreachableException
@@ -105,6 +106,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Every PC this phone is paired with, connected or not. */
     var savedPcs by mutableStateOf(store.all())
         private set
+
+    /** The name a PC is shown with on this phone: the user's own, or the PC's ("ATHATHIN 2" when two share a name). */
+    fun label(saved: SavedPc): String = pcLabels(savedPcs)[saved.fingerprint] ?: saved.shownName
+
+    /** The connected PC's name on this phone (null: no PC connected). */
+    val pcName: String? get() = pc?.let(::label)
+
+    /** Gives a PC its own name on this phone (blank: back to the PC's own name). */
+    fun renamePc(saved: SavedPc, nickname: String) {
+        store.rename(saved.fingerprint, nickname)
+        savedPcs = store.all()
+        if (pc?.fingerprint == saved.fingerprint) pc = store.active()
+    }
+
+    /** The library's "where" chip of a PC: its games, connecting to it first when another one (or none) is connected. */
+    fun showPc(saved: SavedPc) {
+        if (pc?.fingerprint != saved.fingerprint) connectTo(saved)
+        where = Where.Pc
+    }
 
     // pairing (the pairing screen is shown on top of the library while [showPairing])
     var showPairing by mutableStateOf(false)
@@ -348,6 +368,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pcStats = null
         problem = null
         nowPlaying = NowPlaying()
+        if (where == Where.Pc) where = Where.All   // (no PC's games left to show)
         if (openGame?.onPhone == false) close()
         buildStats()
     }
@@ -547,14 +568,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun handle(e: Exception) {
         when (e) {
             is NotPairedException -> {
-                val name = pc?.name ?: "The PC"
+                val name = pcName ?: "The PC"
                 pc?.let { store.remove(it.fingerprint) }   // its key no longer works: nothing to keep
                 dropPc()
                 problem = "$name no longer knows this phone (it was removed there). Pair it again to see its games."
             }
             is PcException -> problem = e.message
-            is UnreachableException -> problem = "Can't reach ${pc?.name ?: "the PC"}. Is it on, with GameDeck running and Remote turned on?"
-            else -> problem = "Can't reach ${pc?.name ?: "the PC"} right now."
+            is UnreachableException -> problem = "Can't reach ${pcName ?: "the PC"}. Is it on, with GameDeck running and Remote turned on?"
+            else -> problem = "Can't reach ${pcName ?: "the PC"} right now."
         }
     }
 
@@ -646,7 +667,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val api = api ?: return
         if (launching) return
         launching = true
-        launchMessage = "Starting on ${pc?.name ?: "the PC"}…"
+        launchMessage = "Starting on ${pcName ?: "the PC"}…"
         viewModelScope.launch {
             launchMessage = try {
                 when (api.launch(game.id)) {

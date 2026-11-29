@@ -180,7 +180,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     /** What the list is narrowed down by, shown above it ("Search: “zel” · On this phone"); null when nothing is. */
     fun filterSummary(): String? = listOfNotNull(
         query.trim().takeIf { it.isNotEmpty() }?.let { "Search: “$it”" },
-        when (where) { Where.All -> null; Where.Pc -> "On ${vm.pc?.name ?: "the PC"}"; Where.Phone -> "On this phone" },
+        when (where) { Where.All -> null; Where.Pc -> "On ${vm.pcName ?: "the PC"}"; Where.Phone -> "On this phone" },
         if (sort != Sort.Name && tab != 1) "Sorted by ${sort.label.lowercase()}" else null,
     ).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
 
@@ -598,12 +598,20 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         overlay = Overlay.Power
     }
 
+    private fun showWhere(place: Where) {
+        where = place
+        selectedId = games().firstOrNull()?.id
+    }
+
     fun filterRows(): List<ListRow> = buildList {
-        if (vm.pc != null) {
+        // everything, one of your PCs (choosing another one switches to it, like the phone's chips), or this phone
+        if (vm.savedPcs.isNotEmpty()) {
             add(ListRow("Where", isHeader = true))
-            for (place in Where.entries) add(ListRow(when (place) {
-                Where.All -> "All games"; Where.Pc -> "On ${vm.pc?.name ?: "the PC"}"; Where.Phone -> "On this phone"
-            }, isOn = { where == place }, activate = { where = place; selectedId = games().firstOrNull()?.id }))
+            add(ListRow("All games", isOn = { where == Where.All }, activate = { showWhere(Where.All) }))
+            for (saved in vm.savedPcs) add(ListRow("On ${vm.label(saved)}",
+                isOn = { where == Where.Pc && vm.pc?.fingerprint == saved.fingerprint },
+                activate = { vm.showPc(saved); showWhere(Where.Pc) }))
+            add(ListRow("On this phone", isOn = { where == Where.Phone }, activate = { showWhere(Where.Phone) }))
         }
         add(ListRow("Sort by", isHeader = true))
         for (s in Sort.entries) add(ListRow(s.label, isOn = { sort == s }, activate = { sort = s; selectedId = games().firstOrNull()?.id }))
@@ -832,12 +840,12 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 add(heading("Your PCs"))
                 for (saved in vm.savedPcs) {
                     val connected = saved.fingerprint == vm.pc?.fingerprint
-                    add(SettingRow(saved.name, if (connected) "Connected: its games are in the library" else "Paired, not connected",
+                    add(SettingRow(vm.label(saved), if (connected) "Connected: its games are in the library" else "Paired, not connected",
                         button = if (connected) "Disconnect" else "Connect",
                         activate = { if (vm.pc?.fingerprint == saved.fingerprint) vm.disconnect() else vm.connectTo(saved) }))
-                    add(SettingRow("Remove ${saved.name}", "Forgets it here, and GameDeck on the PC removes this phone", button = "Remove",
+                    add(SettingRow("Remove ${vm.label(saved)}", "Forgets it here, and GameDeck on the PC removes this phone", button = "Remove",
                         activate = {
-                            ask("Remove ${saved.name}?", listOf(
+                            ask("Remove ${vm.label(saved)}?", listOf(
                                 ListRow("Remove", activate = { vm.removePc(saved); closeOverlay() }),
                                 ListRow("Cancel", activate = ::closeOverlay),
                             ))

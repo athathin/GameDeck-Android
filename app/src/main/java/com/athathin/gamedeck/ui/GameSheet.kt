@@ -72,7 +72,7 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                    modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Icon(Icons.Filled.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (shown.onPhone) "Play" else "Play on ${vm.pc?.name ?: "PC"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (shown.onPhone) "Play" else "Play on ${vm.pcName ?: "PC"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             vm.launchMessage?.let {
                 Text(it, color = Deck.Muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),

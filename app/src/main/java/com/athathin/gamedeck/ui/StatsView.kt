@@ -49,7 +49,7 @@ fun StatsView(vm: MainViewModel) {
         }
         if (vm.pc != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("On ${vm.pc?.name}", formatPlaytime(stats.pcSeconds), Modifier.weight(1f))
+                Tile("On ${vm.pcName}", formatPlaytime(stats.pcSeconds), Modifier.weight(1f))
                 Tile("On this phone", formatPlaytime(stats.phoneSeconds), Modifier.weight(1f))
             }
         }

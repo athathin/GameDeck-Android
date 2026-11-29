@@ -12,7 +12,9 @@ everywhere.
 - Pair with GameDeck on your PC by scanning a QR code (on the PC: Settings › Remote › Pair the app…).
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
-- See what's playing on the PC right now, and pair with several PCs.
+- See what's playing on the PC right now.
+- **Several PCs**: pair with each of them, and switch between them with the chips above the library (All · each PC ·
+  Phone), or in Big Picture's filters. Two PCs with the same name? Rename them on the phone (Settings › PCs › Rename).
 
 **Your phone's games**
 - Finds the games installed on your phone, with covers, and counts how long you play them (allow **usage access** once).

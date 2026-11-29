@@ -49,6 +49,16 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
+import com.athathin.gamedeck.data.SavedPc
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -295,6 +305,7 @@ private fun Pcs(vm: MainViewModel) {
     if (vm.savedPcs.isEmpty()) {
         Card { Note("None yet. Pair GameDeck on your PC to see its games here and start them from the phone.") }
     }
+    var renaming by remember { mutableStateOf<SavedPc?>(null) }
     for (saved in vm.savedPcs) {
         val connected = saved.fingerprint == vm.pc?.fingerprint
         Card {
@@ -302,19 +313,48 @@ private fun Pcs(vm: MainViewModel) {
                 Icon(Icons.Filled.Computer, null, tint = if (connected) Deck.Accent else Deck.Muted)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Title(saved.name)
-                    Note(if (connected) "Connected" else "Saved, not connected")
+                    Title(vm.label(saved))
+                    val state = if (connected) "Connected" else "Saved, not connected"
+                    Note(if (saved.nickname != null) "$state · on the PC: ${saved.name}" else state)
                 }
             }
             FlowRow2 {
                 if (connected) SmallButton("Disconnect", onClick = vm::disconnect) else SmallButton("Connect") { vm.connectTo(saved) }
+                SmallButton("Rename") { renaming = saved }
                 SmallButton("Remove device", danger = true) { vm.removingPc = saved }
             }
         }
     }
+    renaming?.let { target -> RenamePcDialog(target, onDone = { name -> vm.renamePc(target, name); renaming = null },
+                                            onCancel = { renaming = null }) }
     SmallButton("Pair a new PC", Modifier.padding(top = 4.dp), onClick = vm::startPairing)
     Note("Disconnect keeps the PC saved, ready to connect again without a QR code. Remove device forgets it here, and GameDeck on the PC removes this phone.",
          Modifier.padding(start = 4.dp, top = 8.dp))
+}
+
+/** "Rename ATHATHIN": a name of its own for a PC on this phone (two PCs can have the same name); empty = the PC's own name. */
+@Composable
+private fun RenamePcDialog(pc: SavedPc, onDone: (String) -> Unit, onCancel: () -> Unit) {
+    // (the whole name selected and the keyboard up: typing replaces it)
+    var text by remember { mutableStateOf(TextFieldValue(pc.shownName, TextRange(0, pc.shownName.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Rename ${pc.shownName}") },
+        text = {
+            Column {
+                Text("The name it goes by on this phone. Leave it empty for the PC's own name (${pc.name}).", fontSize = 13.sp)
+                OutlinedTextField(text, { text = it.copy(text = it.text.take(40)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(focus),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Deck.Text, unfocusedTextColor = Deck.Text,
+                        focusedBorderColor = Deck.Accent, unfocusedBorderColor = Deck.Raised, cursorColor = Deck.Accent))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(text.text) }) { Text("Save", color = Deck.Accent) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel", color = Deck.Muted) } },
+        containerColor = Deck.Panel, titleContentColor = Deck.Text, textContentColor = Deck.Muted,
+    )
 }
 
 @Composable
