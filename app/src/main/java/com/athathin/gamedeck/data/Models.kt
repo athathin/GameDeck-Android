@@ -90,6 +90,16 @@ data class NameSeconds(val name: String, val seconds: Long)
 @Serializable
 data class WeekAnswer(val days: List<DaySeconds> = emptyList(), val top: List<NameSeconds> = emptyList())
 
+/** One phone session as the PC takes it: the game (the app's package), its name, when it started (UTC, ISO) and how long. */
+@Serializable
+data class SyncSession(val game: String, val name: String, val startUtc: String, val seconds: Long)
+
+@Serializable
+data class SessionsUpload(val sessions: List<SyncSession>)
+
+@Serializable
+data class SessionsAnswer(val received: Int = 0, val added: Int = 0, val error: String? = null)
+
 @Serializable
 data class LaunchAnswer(val result: String? = null, val error: String? = null)
 

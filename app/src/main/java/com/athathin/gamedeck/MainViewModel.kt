@@ -27,6 +27,7 @@ import com.athathin.gamedeck.data.PcStore
 import com.athathin.gamedeck.data.PhoneApp
 import com.athathin.gamedeck.data.PhoneLibrary
 import com.athathin.gamedeck.data.Release
+import com.athathin.gamedeck.data.SyncSession
 import com.athathin.gamedeck.data.Updater
 import com.athathin.gamedeck.data.SavedPc
 import com.athathin.gamedeck.data.SessionLine
@@ -333,6 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val api = if (saved.fingerprint == pc?.fingerprint) api else apiFor(saved)
         viewModelScope.launch { runCatching { api?.unpair() } }
         store.remove(saved.fingerprint)
+        synced.edit().remove(saved.fingerprint).apply()   // (paired again, it gets every session again)
         savedPcs = store.all()
         if (saved.fingerprint == pc?.fingerprint) dropPc()
     }
@@ -376,6 +378,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             usageAccess = phone.hasUsageAccess()
             buildStats()
             checkLeftOff()
+            sendSessions()   // (sessions just read: the PC gets them too)
         }
     }
 
@@ -470,6 +473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pcStats = runCatching { api.stats() }.getOrNull()
                 buildStats()
                 startPolling()
+                sendSessions()
             } catch (e: Exception) {
                 handle(e)
             } finally {
@@ -481,6 +485,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun showTab(next: Tab) {
         tab = next
         if (next == Tab.Stats) refresh()
+    }
+
+    // ---------- the phone's play, sent to the PC (its stats count it; it never sends it back to this phone) ----------
+
+    /** Per PC (its certificate's fingerprint): the start of the newest session it has been sent. */
+    private val synced = app.getSharedPreferences("sync", android.content.Context.MODE_PRIVATE)
+
+    private var sending = false
+
+    /**
+     * Sends the phone's sessions the connected PC doesn't have yet, a few dozen at a time. A batch that fails is sent again next
+     * time (the PC skips what it already has); a PC paired anew gets every session again.
+     */
+    private fun sendSessions() {
+        val api = api ?: return
+        val pc = pc ?: return
+        if (sending) return
+        sending = true
+        viewModelScope.launch {
+            try {
+                val names = phoneGames.associate { it.packageName to it.name }
+                val sentUpTo = synced.getLong(pc.fingerprint, 0)
+                val pending = withContext(Dispatchers.IO) { phone.sessions() }.filter { it.startMillis > sentUpTo }
+                for (batch in pending.chunked(60)) {
+                    api.sendSessions(batch.map {
+                        SyncSession(it.packageName, names[it.packageName] ?: it.packageName,
+                                    Instant.ofEpochMilli(it.startMillis).toString(), it.seconds)
+                    })
+                    synced.edit().putLong(pc.fingerprint, batch.last().startMillis).apply()
+                }
+            } catch (_: Exception) {
+                // (the PC is away or older: tried again at the next refresh)
+            } finally {
+                sending = false
+            }
+        }
     }
 
     private fun buildStats() {

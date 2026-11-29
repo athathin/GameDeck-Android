@@ -74,6 +74,13 @@ class GameDeckApi(
     suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"
     suspend fun unpair() { post<ErrorAnswer>("/api/unpair", "{}") }
 
+    /**
+     * Sends sessions played on this phone to the PC (a few dozen at a time: the PC takes 16 KB per request), so its stats count
+     * them too. The PC skips the ones it already has. Returns how many were new there.
+     */
+    suspend fun sendSessions(sessions: List<SyncSession>): Int =
+        post<SessionsAnswer>("/api/sessions", json.encodeToString(SessionsUpload(sessions))).added
+
     private suspend inline fun <reified T> get(path: String): T = json.decodeFromString(call(path, null))
     private suspend inline fun <reified T> post(path: String, body: String): T = json.decodeFromString(call(path, body))
 
