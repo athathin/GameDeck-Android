@@ -47,7 +47,7 @@ fun GameSheet(game: Game, vm: MainViewModel) {
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row {
-                Cover(shown, vm.api?.coverUrl(shown.id), vm.images, Modifier.width(104.dp))
+                Cover(shown, vm, Modifier.width(104.dp))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(shown.name, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
@@ -72,7 +72,7 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                    modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Icon(Icons.Filled.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Play on ${vm.pc?.name ?: "PC"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (shown.onPhone) "Play" else "Play on ${vm.pc?.name ?: "PC"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             vm.launchMessage?.let {
                 Text(it, color = Deck.Muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -100,6 +100,16 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+
+            if (shown.onPhone && details?.recentSessions?.isNotEmpty() == true) {
+                Text("Recent sessions", fontSize = 13.sp, color = Deck.Muted, modifier = Modifier.padding(top = 6.dp))
+                for (line in details.recentSessions) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text(line.`when`, color = Deck.Text, modifier = Modifier.weight(1f))
+                        Text(line.duration, color = Deck.Muted)
+                    }
                 }
             }
 

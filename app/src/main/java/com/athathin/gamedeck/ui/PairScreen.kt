@@ -33,6 +33,7 @@ fun PairScreen(
     error: String?,
     onScan: () -> Unit,
     onPaste: (String?) -> Unit,
+    onCancel: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
 
@@ -64,6 +65,9 @@ fun PairScreen(
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = { onPaste(clipboard.getText()?.text) }) {
                 Text("Paste a pairing link instead", color = Deck.Muted)
+            }
+            TextButton(onClick = onCancel) {
+                Text("Not now", color = Deck.Muted)
             }
         }
 

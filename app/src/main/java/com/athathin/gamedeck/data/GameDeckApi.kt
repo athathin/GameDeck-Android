@@ -50,10 +50,15 @@ class GameDeckApi(
     /** The address of a game's cover (Coil loads it with [http]). */
     fun coverUrl(id: String) = "https://${hosts.first()}:${pc.port}/api/games/$id/cover"
 
+    /** A cover for one of the phone's games, looked up by the PC with its own keys (404 when it finds none). */
+    fun coverLookupUrl(name: String, packageName: String) =
+        "https://${hosts.first()}:${pc.port}/api/cover-lookup?name=${java.net.URLEncoder.encode(name, "UTF-8")}&package=$packageName"
+
     suspend fun library(): List<Game> = get<Library>("/api/library").games
     suspend fun game(id: String): GameDetails = get("/api/games/$id")
     suspend fun nowPlaying(): NowPlaying = get("/api/now-playing")
-    suspend fun stats(): Stats = get("/api/stats")
+    /** The PC's stats; [days] of play time per day (more than the chart's 14, for the streak across both). */
+    suspend fun stats(days: Int = 400): Stats = get("/api/stats?days=$days")
     suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"
     suspend fun unpair() { post<ErrorAnswer>("/api/unpair", "{}") }
 

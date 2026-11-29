@@ -11,7 +11,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.athathin.gamedeck.ui.ChooseGamesScreen
 import com.athathin.gamedeck.ui.Deck
 import com.athathin.gamedeck.ui.GameDeckTheme
 import com.athathin.gamedeck.ui.GameSheet
@@ -31,19 +36,35 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             GameDeckTheme {
+                var choosing by rememberSaveable { mutableStateOf(false) }
+
                 Box(Modifier.fillMaxSize().background(Deck.Background).safeDrawingPadding()) {
-                    if (vm.pc == null) {
-                        PairScreen(busy = vm.pairing, error = vm.pairError, onScan = ::scan, onPaste = vm::pairWith)
-                    } else {
-                        LibraryScreen(vm)
-                        vm.openGame?.let { game ->
-                            BackHandler(onBack = vm::close)
-                            GameSheet(game, vm)
+                    when {
+                        vm.showPairing -> {
+                            BackHandler(onBack = vm::cancelPairing)
+                            PairScreen(busy = vm.pairing, error = vm.pairError, onScan = ::scan, onPaste = vm::pairWith,
+                                       onCancel = vm::cancelPairing)
+                        }
+                        choosing -> {
+                            BackHandler { choosing = false }
+                            ChooseGamesScreen(vm, onBack = { choosing = false })
+                        }
+                        else -> {
+                            LibraryScreen(vm, onChooseGames = { choosing = true })
+                            vm.openGame?.let { game ->
+                                BackHandler(onBack = vm::close)
+                                GameSheet(game, vm)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()   // back from a game, or from Android's usage access screen
     }
 
     override fun onNewIntent(intent: Intent) {

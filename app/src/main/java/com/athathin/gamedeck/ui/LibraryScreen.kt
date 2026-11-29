@@ -1,5 +1,7 @@
 package com.athathin.gamedeck.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +25,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +40,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,17 +52,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.ImageLoader
 import coil.compose.AsyncImage
-import androidx.compose.ui.res.stringResource
 import com.athathin.gamedeck.MainViewModel
 import com.athathin.gamedeck.R
 import com.athathin.gamedeck.Tab
+import com.athathin.gamedeck.Where
 import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.formatPlaytime
 import java.time.Duration
@@ -65,43 +71,36 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** The library from the PC: tabs, search, "now playing", and the covers. */
+/** The library: the phone's own games and (when paired) the PC's. Tabs, search, "now playing", and the covers. */
 @Composable
-fun LibraryScreen(vm: MainViewModel) {
+fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val shown = vm.shownGames()
+    val pcName = vm.pc?.name
 
     Column(Modifier.fillMaxSize()) {
         // top bar
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
-                Text("on ${vm.pc?.name ?: "your PC"}", fontSize = 13.sp, color = Deck.Muted)
+                Text(if (pcName != null) "This phone and $pcName" else "This phone", fontSize = 13.sp, color = Deck.Muted)
             }
             IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = Deck.Muted) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Deck.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Disconnect from ${vm.pc?.name ?: "the PC"}") }, onClick = { menu = false; vm.disconnect() })
+                    DropdownMenuItem(text = { Text("Choose the phone's games") }, onClick = { menu = false; onChooseGames() })
+                    if (pcName != null)
+                        DropdownMenuItem(text = { Text("Disconnect from $pcName") }, onClick = { menu = false; vm.disconnect() })
+                    else
+                        DropdownMenuItem(text = { Text("Connect to a PC") }, onClick = { menu = false; vm.startPairing() })
                 }
             }
         }
 
         // tabs
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (tab in Tab.entries) {
-                FilterChip(
-                    selected = vm.tab == tab,
-                    onClick = { vm.showTab(tab) },
-                    label = { Text(tab.name) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Deck.Accent, selectedLabelColor = Color.White,
-                        containerColor = Deck.Panel, labelColor = Deck.Muted,
-                    ),
-                    border = null,
-                )
-            }
+            for (tab in Tab.entries) Chip(tab.name, vm.tab == tab) { vm.showTab(tab) }
         }
 
         if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Deck.Accent, trackColor = Deck.Background)
@@ -125,6 +124,13 @@ fun LibraryScreen(vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
 
+        // where the games are (only worth asking once there are two places)
+        if (pcName != null) {
+            Row(Modifier.padding(start = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (place in Where.entries) Chip(place.label, vm.where == place, small = true) { vm.where = place }
+            }
+        }
+
         // above the grid, not in it: a grid keeps its place on the first game, so a banner arriving after the games would be
         // put above what is on screen, out of sight
         if (vm.nowPlaying.playing) {
@@ -138,18 +144,30 @@ fun LibraryScreen(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            // a grid keeps its place on the first item on screen: this empty one, always first, keeps it at the top when the
+            // PC's games arrive (sorted in above the phone's) or a card comes or goes
+            item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(0.dp)) }
+
+            if (!vm.usageAccess) {
+                item(span = { GridItemSpan(maxLineSpan) }) { UsageAccessCard() }
+            }
+            if (pcName == null && vm.where != Where.Phone) {
+                item(span = { GridItemSpan(maxLineSpan) }) { ConnectPcCard(vm) }
+            }
+
             vm.problem?.let { problem ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(problem, color = Deck.Bad, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                    Text(problem, color = Deck.Bad, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
                 }
             }
 
-            if (shown.isEmpty() && !vm.loading && vm.problem == null) {
+            if (shown.isEmpty() && !vm.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         when {
                             vm.search.isNotBlank() -> "No game matches “${vm.search.trim()}”."
                             vm.tab == Tab.Recent -> "Nothing played yet."
+                            vm.where == Where.Phone || pcName == null -> "No games found on this phone. Use ⋮ › Choose the phone's games."
                             else -> "No games."
                         },
                         color = Deck.Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(32.dp),
@@ -166,6 +184,51 @@ fun LibraryScreen(vm: MainViewModel) {
 }
 
 @Composable
+private fun Chip(text: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text, fontSize = if (small) 12.sp else 14.sp) },
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = if (small) Deck.Raised else Deck.Accent, selectedLabelColor = Color.White,
+            containerColor = Deck.Panel, labelColor = Deck.Muted,
+        ),
+        border = null,
+    )
+}
+
+/** Play time needs Android's usage statistics, which only the user can allow (Settings › Usage access). */
+@Composable
+private fun UsageAccessCard() {
+    val context = LocalContext.current
+    Card {
+        Text("See how long you play", fontWeight = FontWeight.SemiBold, color = Deck.Text)
+        Text("Allow usage access for GameDeck, and the play time of the phone's games shows here, like on the PC. " +
+             "It stays on this phone.", color = Deck.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                   contentPadding = PaddingValues(0.dp)) { Text("Allow usage access", color = Deck.Accent) }
+    }
+}
+
+@Composable
+private fun ConnectPcCard(vm: MainViewModel) {
+    Card {
+        Text("Your PC's games here too", fontWeight = FontWeight.SemiBold, color = Deck.Text)
+        Text("Connect to GameDeck on your PC to see its library and start its games from the phone.",
+             color = Deck.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        TextButton(onClick = vm::startPairing, contentPadding = PaddingValues(0.dp)) { Text("Connect to a PC", color = Deck.Accent) }
+    }
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Deck.Panel).padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+        content()
+    }
+}
+
+@Composable
 private fun NowPlayingBanner(vm: MainViewModel) {
     val now = vm.nowPlaying
     val since = now.sinceUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -175,7 +238,7 @@ private fun NowPlayingBanner(vm: MainViewModel) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Deck.AccentSoft)
             .border(1.dp, Deck.Accent, RoundedCornerShape(14.dp))
-            .clickable { vm.games.firstOrNull { it.id == now.id }?.let(vm::open) }
+            .clickable { vm.pcGames.firstOrNull { it.id == now.id }?.let(vm::open) }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -191,21 +254,56 @@ private fun NowPlayingBanner(vm: MainViewModel) {
 @Composable
 fun GameTile(game: Game, vm: MainViewModel, subtitle: String) {
     Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.open(game) }) {
-        Cover(game, vm.api?.coverUrl(game.id), vm.images)
+        Box {
+            Cover(game, vm)
+            // where it is: only worth showing when there are games in both places
+            if (vm.pc != null) {
+                Icon(
+                    if (game.onPhone) Icons.Filled.PhoneAndroid else Icons.Filled.Computer,
+                    contentDescription = if (game.onPhone) "On this phone" else "On the PC",
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape)
+                        .background(Color(0x99000000)).padding(4.dp).size(14.dp),
+                )
+            }
+        }
         Text(game.name, fontSize = 13.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
              modifier = Modifier.padding(top = 6.dp))
         Text(subtitle, fontSize = 12.sp, color = Deck.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The cover from the PC, over a colored placeholder with the name (shown while it loads, or when there is none). */
+/**
+ * The cover, over a colored placeholder with the name. A PC game's comes from the PC; a phone game shows its app icon, and
+ * the PC looks a real cover up for it while paired (it covers the icon once it has arrived).
+ */
 @Composable
-fun Cover(game: Game, url: String?, images: ImageLoader?, modifier: Modifier = Modifier) {
+fun Cover(game: Game, vm: MainViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val api = vm.api
+    val images = vm.images
+
     Box(
         modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(placeholder(game.name)),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Text(game.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(8.dp))
+        if (game.onPhone) {
+            val icon = remember(game.packageName) {
+                runCatching { context.packageManager.getApplicationIcon(game.packageName!!) }.getOrNull()
+            }
+            if (icon != null) {
+                AsyncImage(model = icon, contentDescription = null,
+                           modifier = Modifier.align(Alignment.Center).padding(bottom = 24.dp).fillMaxWidth(0.55f).aspectRatio(1f))
+            }
+        }
+        Text(game.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2,
+             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+
+        val url = when {
+            api == null -> null
+            game.onPhone -> api.coverLookupUrl(game.name, game.packageName!!)
+            else -> api.coverUrl(game.id)
+        }
         if (url != null && images != null) {
             AsyncImage(model = url, imageLoader = images, contentDescription = game.name,
                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

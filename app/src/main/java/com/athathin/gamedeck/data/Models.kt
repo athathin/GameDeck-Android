@@ -33,7 +33,12 @@ data class Game(
     val sizeBytes: Long? = null,
     val achievements: String? = null,
     val leftOff: String? = null,
-)
+    /** The Android package of one of the phone's own games; null for a game on the PC. Never sent by the PC. */
+    val packageName: String? = null,
+) {
+    /** A game installed on this phone (started here), not on the PC. */
+    val onPhone: Boolean get() = packageName != null
+}
 
 @Serializable
 data class Library(val games: List<Game> = emptyList())
