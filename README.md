@@ -41,6 +41,10 @@ Go to the [**latest release**](https://github.com/athathin/GameDeck-Android/rele
 your phone and open it. Android asks once whether your browser (or file manager) may install apps: allow it. Google Play
 Protect may say it doesn't know the app; choose to install anyway.
 
+**Usage access says "App was denied access"?** Android 13 and newer do this for apps installed from a download. Open
+GameDeck's **App info** (GameDeck has a button for it next to "Allow usage access"), tap **⋮** at the top right ›
+**Allow restricted settings**, then allow usage access again.
+
 ## Updates
 
 GameDeck checks this page for a newer release (Settings › System › Updates), downloads it, checks that it is really

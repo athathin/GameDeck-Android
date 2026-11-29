@@ -29,6 +29,7 @@ import com.athathin.gamedeck.UpdateState
 import com.athathin.gamedeck.Where
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Game
+import com.athathin.gamedeck.data.UsageAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -773,8 +774,11 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 heading("Play time"),
                 SettingRow("Usage access", if (vm.usageAccess) "Allowed: the phone's games show how long they were played"
                            else "Off: allow it to see how long the phone's games were played",
-                    button = "Open", activate = { openAndroid(Settings.ACTION_USAGE_ACCESS_SETTINGS) }),
-            )
+                    button = "Open", activate = { runCatching { UsageAccess.open(app) } }),
+            ) + if (!vm.usageAccess && UsageAccess.mayBeRestricted) listOf(
+                SettingRow("Android denied access?", UsageAccess.RestrictedHelp, button = "App info",
+                    activate = { runCatching { UsageAccess.openAppInfo(app) } }),
+            ) else emptyList()
         },
         SettingsSection("Appearance", Icons.Filled.Brush) {
             listOf(

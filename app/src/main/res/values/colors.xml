@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#FF121218</color>
-    <color name="accent">#FF8037FE</color>
+    <!-- the dark of the PC app's icon, around it in the app icon -->
+    <color name="icon_background">#FF120E21</color>
 </resources>

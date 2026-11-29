@@ -75,6 +75,7 @@ import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Backup
 import com.athathin.gamedeck.data.Notices
 import com.athathin.gamedeck.data.ThemeChoice
+import com.athathin.gamedeck.data.UsageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
@@ -201,7 +202,11 @@ private fun LibrarySection(vm: MainViewModel, onChooseGames: () -> Unit) {
         Note(if (vm.usageAccess) "GameDeck reads how long each of the phone's games was played (it stays on this phone)."
              else "Allow it, and the play time of the phone's games shows, like on the PC. It stays on this phone.")
         SmallButton(if (vm.usageAccess) "Open usage access" else "Allow usage access", Modifier.padding(top = 10.dp)) {
-            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            UsageAccess.open(context)
+        }
+        if (!vm.usageAccess && UsageAccess.mayBeRestricted) {
+            Note(UsageAccess.RestrictedHelp, Modifier.padding(top = 10.dp))
+            SmallButton("Open App info", Modifier.padding(top = 8.dp)) { UsageAccess.openAppInfo(context) }
         }
     }
 }

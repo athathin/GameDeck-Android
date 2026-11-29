@@ -74,6 +74,7 @@ import com.athathin.gamedeck.R
 import com.athathin.gamedeck.Tab
 import com.athathin.gamedeck.Where
 import com.athathin.gamedeck.data.Game
+import com.athathin.gamedeck.data.UsageAccess
 import com.athathin.gamedeck.data.formatPlaytime
 import java.time.Duration
 import java.time.Instant
@@ -273,8 +274,13 @@ private fun UsageAccessCard() {
         Text("See how long you play", fontWeight = FontWeight.SemiBold, color = Deck.Text)
         Text("Allow usage access for GameDeck, and the play time of the phone's games shows here, like on the PC. " +
              "It stays on this phone.", color = Deck.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+        TextButton(onClick = { UsageAccess.open(context) },
                    contentPadding = PaddingValues(0.dp)) { Text("Allow usage access", color = Deck.Accent) }
+        if (UsageAccess.mayBeRestricted) {
+            Text(UsageAccess.RestrictedHelp, color = Deck.Muted, fontSize = 12.sp)
+            TextButton(onClick = { UsageAccess.openAppInfo(context) },
+                       contentPadding = PaddingValues(0.dp)) { Text("Open App info", color = Deck.Accent) }
+        }
     }
 }
 
