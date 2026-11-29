@@ -59,6 +59,14 @@ object AppSettings {
 
     @JvmName("saveAutoUpdate") fun setAutoUpdate(on: Boolean) { autoUpdate = on; prefs.edit().putBoolean("autoUpdate", on).apply() }
 
+    /**
+     * This install of the app, for syncing play sessions (sent with every request to a PC): the PCs then know these sessions
+     * whichever PC passes them on, and never send them back. Made once (random, nothing about the phone or the user).
+     */
+    val installId: String
+        get() = prefs.getString("installId", null) ?: ("phone-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24))
+            .also { prefs.edit().putString("installId", it).apply() }
+
     /** The day ("2026-11-29") GameDeck last looked for an update by itself: once a day is enough. */
     var lastUpdateCheck: String?
         get() = prefs.getString("lastUpdateCheck", null)

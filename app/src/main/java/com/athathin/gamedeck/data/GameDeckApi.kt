@@ -43,7 +43,10 @@ class GameDeckApi(
     /** Pinned TLS and the device's key on every request (also used for the covers). */
     val http: OkHttpClient = PinnedTrustManager.client(pc.fingerprint).newBuilder()
         .addInterceptor(Interceptor { chain ->
-            chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${pc.token}").build())
+            chain.proceed(chain.request().newBuilder()
+                .header("Authorization", "Bearer ${pc.token}")
+                .header("X-GameDeck-Origin", AppSettings.installId)   // (its own sessions are never told back to it)
+                .build())
         })
         .build()
 

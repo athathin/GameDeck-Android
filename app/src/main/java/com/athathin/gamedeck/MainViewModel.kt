@@ -507,10 +507,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val names = phoneGames.associate { it.packageName to it.name }
                 val sentUpTo = synced.getLong(pc.fingerprint, 0)
-                val pending = withContext(Dispatchers.IO) { phone.sessions() }.filter { it.startMillis > sentUpTo }
+                // (only the games in the phone's library, like its own stats: an app taken out of it isn't play)
+                val pending = withContext(Dispatchers.IO) { phone.sessions() }
+                    .filter { it.startMillis > sentUpTo && it.packageName in names }
                 for (batch in pending.chunked(60)) {
                     api.sendSessions(batch.map {
-                        SyncSession(it.packageName, names[it.packageName] ?: it.packageName,
+                        SyncSession(it.packageName, names.getValue(it.packageName),
                                     Instant.ofEpochMilli(it.startMillis).toString(), it.seconds)
                     })
                     synced.edit().putLong(pc.fingerprint, batch.last().startMillis).apply()
