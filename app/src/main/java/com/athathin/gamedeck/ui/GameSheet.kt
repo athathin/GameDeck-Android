@@ -68,13 +68,22 @@ fun GameSheet(game: Game, vm: MainViewModel) {
             }
 
             Spacer(Modifier.height(18.dp))
-            Button(onClick = { vm.play(shown) }, enabled = !vm.launching, shape = RoundedCornerShape(12.dp),
+            // a game of a PC that is off: "Turn on … and play" (it is woken, then the game starts)
+            val itsPc = vm.pcOf(shown)
+            val pcLabel = itsPc?.let(vm::label) ?: "PC"
+            val wakeFirst = itsPc != null && itsPc.fingerprint in vm.awayPcs && vm.canWake(itsPc)
+            Button(onClick = { vm.play(shown) }, enabled = !vm.launching && vm.waking == null, shape = RoundedCornerShape(12.dp),
                    modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Icon(Icons.Filled.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (shown.onPhone) "Play" else "Play on ${vm.pcName ?: "PC"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(when {
+                    shown.onPhone -> "Play"
+                    vm.waking == itsPc?.fingerprint -> "Turning on $pcLabel…"
+                    wakeFirst -> "Turn on $pcLabel and play"
+                    else -> "Play on $pcLabel"
+                }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
-            vm.launchMessage?.let {
+            (vm.wakeMessage?.takeIf { !shown.onPhone } ?: vm.launchMessage)?.let {
                 Text(it, color = Deck.Muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                      textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }

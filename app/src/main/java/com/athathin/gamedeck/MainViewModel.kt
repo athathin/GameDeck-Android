@@ -23,7 +23,9 @@ import com.athathin.gamedeck.data.NotPairedException
 import com.athathin.gamedeck.data.NowPlaying
 import com.athathin.gamedeck.data.PairingLink
 import com.athathin.gamedeck.data.PcException
+import com.athathin.gamedeck.data.PcLibraryCache
 import com.athathin.gamedeck.data.PcStore
+import com.athathin.gamedeck.data.WakeOnLan
 import com.athathin.gamedeck.data.PhoneApp
 import com.athathin.gamedeck.data.PhoneLibrary
 import com.athathin.gamedeck.data.Release
@@ -70,8 +72,11 @@ sealed interface UpdateState {
     }
 }
 
-/** Which games the library shows: all of them, the PC's, or the phone's own. */
+/** Which games the library shows: all of them (every PC's and the phone's), the connected PC's, or the phone's own. */
 enum class Where(val label: String) { All("All"), Pc("PC"), Phone("Phone") }
+
+/** A question before doing something ("Turn off ATHATHIN?"): its [action] button runs [run]. */
+data class Confirm(val title: String, val text: String, val action: String, val run: () -> Unit)
 
 /** Everything the screens show, and what they can ask for. Survives turning the phone. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -97,10 +102,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var scanMessage by mutableStateOf<String?>(null)
         private set
 
-    /** The PC connected now (null: none, the phone's games only). */
+    /** One connection per paired PC (each keeps the address that answered last). */
+    private val apis = mutableMapOf<String, GameDeckApi>()
+    private val libraryCache = PcLibraryCache(app)
+
+    /**
+     * The PC connected now (null: none): its Now Playing and stats show, and it is the one the "PC" chip shows. Every paired
+     * PC's games are in the library either way.
+     */
     var pc by mutableStateOf(store.active())
         private set
-    var api by mutableStateOf(pc?.let(::apiFor))
+    var api by mutableStateOf(pc?.let(::apiOf))
         private set
 
     /** Every PC this phone is paired with, connected or not. */
@@ -135,8 +147,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // the library
-    var pcGames by mutableStateOf<List<Game>>(emptyList())
+    /** Each paired PC's games, by its fingerprint: as loaded from it, or as last loaded while it is off or away. */
+    var pcLibraries by mutableStateOf(savedPcs.associate { it.fingerprint to libraryCache.load(it.fingerprint) })
         private set
+
+    /** The PCs that didn't answer the last time they were asked (their games are the ones last loaded). */
+    var awayPcs by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** The connected PC's games. */
+    val pcGames: List<Game> get() = pc?.let { pcLibraries[it.fingerprint] }.orEmpty()
+
+    /** Every paired PC's games, the PCs in the order they were paired. */
+    val allPcGames: List<Game> get() = savedPcs.flatMap { pcLibraries[it.fingerprint].orEmpty() }
+
+    /** The paired PC a game is on (null: one of the phone's games, or a PC no longer paired). */
+    fun pcOf(game: Game): SavedPc? = game.pc?.let { fp -> savedPcs.firstOrNull { it.fingerprint == fp } }
+
+    /** The connection to the PC a game is on. */
+    fun apiFor(game: Game): GameDeckApi? = pcOf(game)?.let(::apiOf)
+
     var phoneGames by mutableStateOf<List<Game>>(emptyList())
         private set
     var usageAccess by mutableStateOf(phone.hasUsageAccess())
@@ -166,6 +196,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var polling: Job? = null
 
+    /** The PCs whose library is being loaded right now (one load per PC at a time). */
+    private val loadingPcs = mutableSetOf<String>()
+
+    /** The PCs whose wake-up addresses were asked for in this run (once is enough: they rarely change). */
+    private val wakeAsked = mutableSetOf<String>()
+
+    // ---------- turning a PC on, closing its game, sleep and shutdown ----------
+
+    /** The PC being turned on (its fingerprint), and how it is going (also kept after it failed, to say why). */
+    var waking by mutableStateOf<String?>(null)
+        private set
+    var wakeMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** True while the running game on the PC was asked to close; [closeStuck]: it is still running after waiting. */
+    var closingGame by mutableStateOf(false)
+        private set
+    var closeStuck by mutableStateOf(false)
+        private set
+
+    /** A short line about what just happened ("ATHATHIN goes to sleep in 60 seconds…"); goes away by itself. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+    private var noticeJob: Job? = null
+
+    /** The question waiting for Yes / No ("Turn off ATHATHIN?"), for the screens to show. */
+    var confirm by mutableStateOf<Confirm?>(null)
+
     // ---------- Big Picture (the controller mode) ----------
 
     /** True while Big Picture fills the screen instead of the touch screens. */
@@ -186,7 +244,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        refreshPc()   // (the phone's games are read by onResume, which runs right after the start too)
+        // (the phone's games are read by onResume, which runs right after the start too)
+        refreshPc()
+        refreshOtherPcs()
     }
 
     // ---------- updating GameDeck itself (the GameDeck edition only) ----------
@@ -263,10 +323,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             update = UpdateState.Failed(Updater.lastFailure!!)
     }
 
-    val games: List<Game> get() = (pcGames + phoneGames).sortedBy { it.name.lowercase() }
+    val games: List<Game> get() = (allPcGames + phoneGames).sortedBy { it.name.lowercase() }
 
-    private fun apiFor(saved: SavedPc) = GameDeckApi(saved) { hosts ->
-        store.update(saved.copy(hosts = hosts))   // the address that answered is tried first next time
+    private fun apiOf(saved: SavedPc): GameDeckApi = apis.getOrPut(saved.fingerprint) {
+        GameDeckApi(saved) { hosts -> store.setHosts(saved.fingerprint, hosts) }   // the address that answered is tried first next time
     }
 
     // ---------- pairing ----------
@@ -302,6 +362,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val saved = GameDeckApi.pair(link, deviceName())
                 store.saveAndConnect(saved)
+                apis.remove(saved.fingerprint)   // (paired again: a new key)
                 covers.forgetMisses()   // (this PC may find covers the others didn't)
                 connect(saved)
                 showPairing = false
@@ -327,10 +388,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun connect(saved: SavedPc) {
         polling?.cancel()
         pc = saved
-        api = apiFor(saved)
+        api = apiOf(saved)
         savedPcs = store.all()
-        pcGames = emptyList()
         problem = null
+        nowPlaying = NowPlaying()
         refresh()
     }
 
@@ -351,12 +412,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * keeps listing the phone until it is removed there, in Settings › Remote). Seeing its games again needs a new QR code.
      */
     fun removePc(saved: SavedPc) {
-        val api = if (saved.fingerprint == pc?.fingerprint) api else apiFor(saved)
-        viewModelScope.launch { runCatching { api?.unpair() } }
-        store.remove(saved.fingerprint)
-        synced.edit().remove(saved.fingerprint).apply()   // (paired again, it gets every session again)
-        savedPcs = store.all()
+        val api = apiOf(saved)
+        viewModelScope.launch { runCatching { api.unpair() } }
+        forget(saved.fingerprint)
         if (saved.fingerprint == pc?.fingerprint) dropPc()
+    }
+
+    /** The PC is no longer paired: its key, its games and what was sent to it go. */
+    private fun forget(fingerprint: String) {
+        store.remove(fingerprint)
+        synced.edit().remove(fingerprint).apply()   // (paired again, it gets every session again)
+        apis.remove(fingerprint)
+        libraryCache.forget(fingerprint)
+        pcLibraries = pcLibraries - fingerprint
+        awayPcs = awayPcs - fingerprint
+        savedPcs = store.all()
     }
 
     private fun dropPc() {
@@ -364,7 +434,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pc = null
         api = null
         savedPcs = store.all()
-        pcGames = emptyList()
         pcStats = null
         problem = null
         nowPlaying = NowPlaying()
@@ -391,6 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         refreshPhone()
         refreshPc()
+        refreshOtherPcs()
     }
 
     private fun refreshPhone() {
@@ -484,11 +554,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshPc() {
+        val saved = pc ?: return
         val api = api ?: return
+        if (!loadingPcs.add(saved.fingerprint)) return
         loading = true
         viewModelScope.launch {
             try {
-                pcGames = api.library()
+                loaded(saved, api.library())
                 problem = null
                 nowPlaying = api.nowPlaying()
                 pcStats = runCatching { api.stats() }.getOrNull()
@@ -496,11 +568,161 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 startPolling()
                 sendSessions()
             } catch (e: Exception) {
+                awayPcs = awayPcs + saved.fingerprint
                 handle(e)
             } finally {
+                loadingPcs.remove(saved.fingerprint)
                 loading = false
             }
         }
+    }
+
+    /** The other paired PCs' libraries, in the background (one that is off keeps the games it had last time). */
+    private fun refreshOtherPcs() {
+        for (saved in savedPcs) {
+            if (saved.fingerprint == pc?.fingerprint || !loadingPcs.add(saved.fingerprint)) continue
+            viewModelScope.launch {
+                try {
+                    loaded(saved, apiOf(saved).library())
+                } catch (e: Exception) {
+                    awayPcs = awayPcs + saved.fingerprint
+                } finally {
+                    loadingPcs.remove(saved.fingerprint)
+                }
+            }
+        }
+    }
+
+    /** A PC's library arrived: shown (each game knows its PC), kept on the phone, and the PC asked where it can be woken. */
+    private fun loaded(saved: SavedPc, games: List<Game>) {
+        val tagged = games.map { it.copy(pc = saved.fingerprint) }
+        pcLibraries = pcLibraries + (saved.fingerprint to tagged)
+        awayPcs = awayPcs - saved.fingerprint
+        viewModelScope.launch(Dispatchers.IO) { libraryCache.save(saved.fingerprint, tagged) }
+        if (wakeAsked.add(saved.fingerprint)) learnWake(saved)
+    }
+
+    private fun learnWake(saved: SavedPc) {
+        viewModelScope.launch {
+            val targets = runCatching { apiOf(saved).wakeTargets() }.getOrNull() ?: return@launch   // (an older GameDeck: unknown)
+            if (targets.isNotEmpty() && targets != saved.wake) {
+                store.setWake(saved.fingerprint, targets)
+                savedPcs = store.all()
+                if (pc?.fingerprint == saved.fingerprint) pc = store.active()
+            }
+        }
+    }
+
+    /** It can be turned on from here: it said where while it was on. */
+    fun canWake(saved: SavedPc?): Boolean = saved != null && saved.wake.isNotEmpty()
+
+    /**
+     * Turns the PC on (Wake-on-LAN), then waits for GameDeck there to answer (up to 2½ minutes: Windows starting, then GameDeck),
+     * and loads its library. [then] runs once it answers (Play on a game of a PC that was off).
+     */
+    fun wake(saved: SavedPc, then: (() -> Unit)? = null) {
+        if (waking != null) return
+        val name = label(saved)
+        waking = saved.fingerprint
+        wakeMessage = "Turning on $name…"
+        viewModelScope.launch {
+            val api = apiOf(saved)
+            val started = System.currentTimeMillis()
+            var awake = false
+            var sends = 0
+            while (!awake && System.currentTimeMillis() - started < 150_000) {
+                // the packet again every 30 seconds (a single packet can get lost)
+                if ((System.currentTimeMillis() - started) / 30_000 >= sends) {
+                    if (!withContext(Dispatchers.IO) { WakeOnLan.send(saved.wake) } && sends == 0) {
+                        wakeMessage = "Couldn't send the wake-up signal. Is the phone on the same Wi-Fi as $name?"
+                        waking = null
+                        return@launch
+                    }
+                    sends++
+                }
+                delay(4_000)
+                awake = runCatching { api.nowPlaying() }.isSuccess
+                if (!awake) wakeMessage = "Turning on $name… waiting for GameDeck to start (${(System.currentTimeMillis() - started) / 1000} s)"
+            }
+            waking = null
+            if (!awake) {
+                wakeMessage = "$name didn't answer. Its network card must allow Wake-on-LAN (\"Wake on Magic Packet\"), " +
+                              "and GameDeck must start with Windows (Settings › General on the PC)."
+                return@launch
+            }
+            wakeMessage = null
+            awayPcs = awayPcs - saved.fingerprint
+            if (pc?.fingerprint == saved.fingerprint) refreshPc() else runCatching { loaded(saved, api.library()) }
+            showNotice("$name is on.")
+            then?.invoke()
+        }
+    }
+
+    fun clearWakeMessage() { if (waking == null) wakeMessage = null }
+
+    /** Asks the game running on the connected PC to close ([force]: ends it); then watches Now Playing until it has. */
+    fun closeGame(force: Boolean = false) {
+        val api = api ?: return
+        val name = pcName ?: "the PC"
+        closingGame = true
+        closeStuck = false
+        viewModelScope.launch {
+            try {
+                if (api.closeGame(force) == "none") {
+                    showNotice("No game is running on $name.")
+                    nowPlaying = NowPlaying()
+                } else {
+                    repeat(15) {   // (up to 45 seconds: it may be saving)
+                        delay(3_000)
+                        runCatching { nowPlaying = api.nowPlaying() }
+                        if (!nowPlaying.playing) {
+                            showNotice("Closed.")
+                            return@launch
+                        }
+                    }
+                    closeStuck = true
+                }
+            } catch (e: PcException) {
+                showNotice(olderGameDeck(e, name))
+            } catch (e: Exception) {
+                if (e is NotPairedException) handle(e) else showNotice("Couldn't reach $name.")
+            } finally {
+                closingGame = false
+            }
+        }
+    }
+
+    /** Sleep ("sleep") or shutdown ("shutdown") of the connected PC, after its countdown (cancellable at the PC). */
+    fun power(action: String) {
+        val api = api ?: return
+        val name = pcName ?: "the PC"
+        viewModelScope.launch {
+            try {
+                val answer = api.power(action)
+                val seconds = answer.seconds.takeIf { it > 0 } ?: 60
+                showNotice(if (action == "sleep") "$name goes to sleep in $seconds seconds (Cancel on the PC stops it)."
+                           else "$name turns off in $seconds seconds (Cancel on the PC stops it).")
+            } catch (e: PcException) {
+                showNotice(olderGameDeck(e, name))
+            } catch (e: Exception) {
+                if (e is NotPairedException) handle(e) else showNotice("Couldn't reach $name.")
+            }
+        }
+    }
+
+    /** "Not found" from a GameDeck too old for it: say to update it, rather than a puzzling "Not found." */
+    private fun olderGameDeck(e: PcException, name: String) =
+        if (e.message == "Not found.") "Update GameDeck on $name to do this from the phone." else e.message ?: "It didn't work."
+
+    private fun showNotice(text: String) {
+        notice = text
+        noticeJob?.cancel()
+        noticeJob = viewModelScope.launch { delay(8_000); notice = null }
+    }
+
+    /** Asks before something that can't be undone from here (closing the game, sleep, shutdown). */
+    fun ask(title: String, text: String, action: String, run: () -> Unit) {
+        confirm = Confirm(title, text, action, run)
     }
 
     fun showTab(next: Tab) {
@@ -569,7 +791,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (e) {
             is NotPairedException -> {
                 val name = pcName ?: "The PC"
-                pc?.let { store.remove(it.fingerprint) }   // its key no longer works: nothing to keep
+                pc?.let { forget(it.fingerprint) }   // its key no longer works: nothing to keep
                 dropPc()
                 problem = "$name no longer knows this phone (it was removed there). Pair it again to see its games."
             }
@@ -616,10 +838,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val api = api ?: return
+        val api = apiFor(game) ?: return
         viewModelScope.launch {
             try {
-                details = api.game(game.id)
+                // (the PC doesn't say which PC it is: its game keeps the phone's note of it, for Play)
+                details = api.game(game.id).let { it.copy(game = it.game.copy(pc = game.pc)) }
             } catch (e: Exception) {
                 if (e is NotPairedException) handle(e)
             }
@@ -664,24 +887,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val api = api ?: return
+        val saved = pcOf(game) ?: return
+        val name = label(saved)
+
+        // its PC is off (it didn't answer last time): turn it on first, then start the game
+        if (saved.fingerprint in awayPcs && canWake(saved)) {
+            launchMessage = null
+            wake(saved) { play(game) }
+            return
+        }
+
         if (launching) return
         launching = true
-        launchMessage = "Starting on ${pcName ?: "the PC"}…"
+        launchMessage = "Starting on $name…"
+        // (the game's PC becomes the connected one: its Now Playing shows the game)
+        if (pc?.fingerprint != saved.fingerprint) connectTo(saved)
+        val api = apiOf(saved)
         viewModelScope.launch {
             launchMessage = try {
                 when (api.launch(game.id)) {
-                    "started" -> "Started on the PC. Have fun!"
-                    "running" -> "It's already running on the PC."
-                    "busy" -> "Another game is running on the PC."
-                    "cancelled" -> "It didn't start (cancelled on the PC)."
+                    "started" -> "Started on $name. Have fun!"
+                    "running" -> "It's already running on $name."
+                    "busy" -> "Another game is running on $name."
+                    "cancelled" -> "It didn't start (cancelled on $name)."
                     else -> "It didn't start."
                 }
             } catch (e: PcException) {
                 e.message
             } catch (e: Exception) {
                 if (e is NotPairedException) handle(e)
-                "Couldn't reach the PC."
+                awayPcs = awayPcs + saved.fingerprint
+                if (canWake(saved)) "Can't reach $name. Turn it on?" else "Couldn't reach $name."
             } finally {
                 launching = false
             }

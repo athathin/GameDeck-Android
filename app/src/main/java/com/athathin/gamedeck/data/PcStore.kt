@@ -15,6 +15,8 @@ data class SavedPc(
     val token: String,
     /** The name the user gave it on this phone (Settings › Your PCs › Rename); null: the PC's own name. */
     val nickname: String? = null,
+    /** Where it can be woken (learned from the PC while it was on); empty: not known (or an older GameDeck). */
+    val wake: List<WakeTarget> = emptyList(),
 ) {
     /** The name it goes by on this phone. */
     val shownName: String get() = nickname ?: name
@@ -55,18 +57,22 @@ class PcStore(context: Context) {
     /** Adds the PC (or updates the one with the same certificate, keeping its name on this phone) and connects to it. */
     fun saveAndConnect(pc: SavedPc) = write { s ->
         val known = s.pcs.firstOrNull { it.fingerprint == pc.fingerprint }
-        val kept = if (known != null && pc.nickname == null) pc.copy(nickname = known.nickname) else pc
+        val kept = if (known != null) pc.copy(nickname = pc.nickname ?: known.nickname, wake = pc.wake.ifEmpty { known.wake }) else pc
         Saved(s.pcs.map { if (it.fingerprint == pc.fingerprint) kept else it } + listOfNotNull(kept.takeIf { known == null }), pc.fingerprint)
     }
 
     /** Gives a saved PC a name of its own on this phone (blank: back to the PC's own name). */
-    fun rename(fingerprint: String, nickname: String?) = write { s ->
-        s.copy(pcs = s.pcs.map { if (it.fingerprint == fingerprint) it.copy(nickname = nickname?.trim()?.takeIf(String::isNotEmpty)) else it })
-    }
+    fun rename(fingerprint: String, nickname: String?) =
+        change(fingerprint) { it.copy(nickname = nickname?.trim()?.takeIf(String::isNotEmpty)) }
 
-    /** Keeps what changed about a saved PC (the address that answered last); its name on this phone only changes by [rename]. */
-    fun update(pc: SavedPc) = write { s ->
-        s.copy(pcs = s.pcs.map { if (it.fingerprint == pc.fingerprint) pc.copy(nickname = it.nickname) else it })
+    /** The PC's addresses, the one that answered last first (only they change: a stale copy can't undo a rename). */
+    fun setHosts(fingerprint: String, hosts: List<String>) = change(fingerprint) { it.copy(hosts = hosts) }
+
+    /** Where the PC can be woken, as it said while it was on. */
+    fun setWake(fingerprint: String, wake: List<WakeTarget>) = change(fingerprint) { it.copy(wake = wake) }
+
+    private fun change(fingerprint: String, how: (SavedPc) -> SavedPc) = write { s ->
+        s.copy(pcs = s.pcs.map { if (it.fingerprint == fingerprint) how(it) else it })
     }
 
     fun connect(fingerprint: String) = write { s -> s.copy(active = fingerprint.takeIf { f -> s.pcs.any { it.fingerprint == f } }) }

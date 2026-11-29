@@ -105,12 +105,27 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                     DropdownMenuItem(text = { Text("Choose the phone's games") }, onClick = { menu = false; onChooseGames() })
                     val connected = vm.pc
                     if (connected != null) {
-                        DropdownMenuItem(text = { Text("Disconnect from ${vm.label(connected)}") }, onClick = { menu = false; vm.disconnect() })
-                        DropdownMenuItem(text = { Text("Remove ${vm.label(connected)}", color = Deck.Bad) }, onClick = { menu = false; vm.removingPc = connected })
+                        val name = vm.label(connected)
+                        if (connected.fingerprint !in vm.awayPcs) {
+                            DropdownMenuItem(text = { Text("Put $name to sleep") }, onClick = {
+                                menu = false
+                                vm.ask("Put $name to sleep?", "$name counts down for 60 seconds first: Cancel on the PC stops it.", "Sleep") { vm.power("sleep") }
+                            })
+                            DropdownMenuItem(text = { Text("Turn off $name") }, onClick = {
+                                menu = false
+                                vm.ask("Turn off $name?", "After a 60-second countdown (Cancel on the PC stops it), its programs are asked to " +
+                                       "close normally and the PC turns off.", "Turn off") { vm.power("shutdown") }
+                            })
+                        }
+                        DropdownMenuItem(text = { Text("Disconnect from $name") }, onClick = { menu = false; vm.disconnect() })
+                        DropdownMenuItem(text = { Text("Remove $name", color = Deck.Bad) }, onClick = { menu = false; vm.removingPc = connected })
                     } else {
                         for (saved in vm.savedPcs)
                             DropdownMenuItem(text = { Text("Connect to ${vm.label(saved)}") }, onClick = { menu = false; vm.connectTo(saved) })
                     }
+                    // the PCs that are off (and said where they can be woken)
+                    for (saved in vm.savedPcs) if (saved.fingerprint in vm.awayPcs && vm.canWake(saved))
+                        DropdownMenuItem(text = { Text("Turn on ${vm.label(saved)}") }, onClick = { menu = false; vm.wake(saved) })
                     DropdownMenuItem(text = { Text("Pair a new PC") }, onClick = { menu = false; vm.startPairing() })
                 }
             }
@@ -174,7 +189,20 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
 
             vm.problem?.let { problem ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(problem, color = Deck.Bad, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(problem, color = Deck.Bad, textAlign = TextAlign.Center)
+                        // it's off: turn it on from here (it said where, the last time it was on)
+                        val away = vm.pc?.takeIf { it.fingerprint in vm.awayPcs }
+                        if (vm.canWake(away) && vm.waking == null) {
+                            TextButton(onClick = { vm.wake(away!!) }) { Text("Turn on ${vm.label(away!!)}", color = Deck.Accent) }
+                        }
+                    }
+                }
+            }
+            // turning a PC on, and what just happened (closed, going to sleep...)
+            listOfNotNull(vm.wakeMessage, vm.notice).forEach { line ->
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(line, color = Deck.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
                 }
             }
 
@@ -192,9 +220,13 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                 }
             }
 
-            items(shown, key = { it.id }) { game ->
-                GameTile(game, vm, subtitle = if (vm.tab == Tab.Recent) ago(game.lastPlayedUtc) else
-                    if (game.playtimeSeconds > 0) formatPlaytime(game.playtimeSeconds) else game.source)
+            // (with several PCs, a PC game says which PC it is on: the same game can be on two)
+            val manyPcs = vm.savedPcs.size > 1
+            items(shown, key = { it.key }) { game ->
+                val detail = if (vm.tab == Tab.Recent) ago(game.lastPlayedUtc) else
+                    if (game.playtimeSeconds > 0) formatPlaytime(game.playtimeSeconds) else game.source
+                val where = if (manyPcs && !game.onPhone) vm.pcOf(game)?.let(vm::label) else null
+                GameTile(game, vm, subtitle = listOfNotNull(where, detail.takeIf { it.isNotEmpty() }).joinToString(" · "))
             }
         }
     }
@@ -332,20 +364,54 @@ private fun NowPlayingBanner(vm: MainViewModel) {
     val seconds = since?.let { Duration.between(it, Instant.now()).seconds } ?: 0
     val howLong = if (seconds < 60) "just started" else "for ${formatPlaytime(seconds)}"
 
-    Row(
+    val pcName = vm.pcName ?: "the PC"
+    val game = now.name ?: "the game"
+
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Deck.AccentSoft)
             .border(1.dp, Deck.Accent, RoundedCornerShape(14.dp))
             .clickable { vm.pcGames.firstOrNull { it.id == now.id }?.let(vm::open) }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Deck.Good))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("Playing ${now.name}", fontWeight = FontWeight.SemiBold, color = Deck.Text)
-            Text("on ${vm.pcName ?: "the PC"}, $howLong", fontSize = 13.sp, color = Deck.Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(Deck.Good))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Playing $game", fontWeight = FontWeight.SemiBold, color = Deck.Text)
+                Text("on $pcName, $howLong", fontSize = 13.sp, color = Deck.Muted)
+            }
+            // close it from the couch: asked the normal way first (it may want to save)
+            if (vm.closingGame) Text("Closing…", fontSize = 13.sp, color = Deck.Muted, modifier = Modifier.padding(end = 10.dp))
+            else TextButton(onClick = {
+                vm.ask("Close $game?", "It's asked to close the normal way on $pcName, like with its window's X: it may ask to save first.",
+                       "Close") { vm.closeGame() }
+            }) { Text("Close", color = Deck.Accent) }
+        }
+        if (vm.closeStuck) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 22.dp)) {
+                Text("Still running: it may be asking to save on $pcName.", fontSize = 13.sp, color = Deck.Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    vm.ask("Close $game anyway?", "Its programs on $pcName are ended: anything not saved is lost.", "Close anyway") {
+                        vm.closeGame(force = true)
+                    }
+                }) { Text("Close anyway", color = Deck.Bad) }
+            }
         }
     }
+}
+
+/** The question before closing a game, sleep or shutdown ("Turn off ATHATHIN?"). */
+@Composable
+fun ConfirmDialog(vm: MainViewModel) {
+    val question = vm.confirm ?: return
+    AlertDialog(
+        onDismissRequest = { vm.confirm = null },
+        title = { Text(question.title) },
+        text = { Text(question.text) },
+        confirmButton = { TextButton(onClick = { vm.confirm = null; question.run() }) { Text(question.action, color = Deck.Bad) } },
+        dismissButton = { TextButton(onClick = { vm.confirm = null }) { Text("Cancel", color = Deck.Muted) } },
+        containerColor = Deck.Panel, titleContentColor = Deck.Text, textContentColor = Deck.Muted,
+    )
 }
 
 @Composable
@@ -354,7 +420,7 @@ fun GameTile(game: Game, vm: MainViewModel, subtitle: String) {
         Box {
             Cover(game, vm)
             // where it is: only worth showing when there are games in both places
-            if (vm.pc != null) {
+            if (vm.savedPcs.isNotEmpty()) {
                 Icon(
                     if (game.onPhone) Icons.Filled.PhoneAndroid else Icons.Filled.Computer,
                     contentDescription = if (game.onPhone) "On this phone" else "On the PC",
@@ -377,9 +443,11 @@ fun GameTile(game: Game, vm: MainViewModel, subtitle: String) {
 @Composable
 fun Cover(game: Game, vm: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var file by remember(game.id) { mutableStateOf(vm.covers.cached(game)) }
-    LaunchedEffect(game.id, vm.api) {
-        if (file == null) file = vm.covers.fetch(game, vm.api)
+    // (a PC game's cover comes from its own PC; a phone game's from the connected PC, which looks it up)
+    val api = if (game.onPhone) vm.api else vm.apiFor(game)
+    var file by remember(game.key) { mutableStateOf(vm.covers.cached(game)) }
+    LaunchedEffect(game.key, api) {
+        if (file == null) file = vm.covers.fetch(game, api)
     }
 
     Box(

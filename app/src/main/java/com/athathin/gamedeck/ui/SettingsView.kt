@@ -314,21 +314,32 @@ private fun Pcs(vm: MainViewModel) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Title(vm.label(saved))
-                    val state = if (connected) "Connected" else "Saved, not connected"
+                    val away = saved.fingerprint in vm.awayPcs
+                    val state = when {
+                        away && vm.canWake(saved) -> "Off or away: it can be turned on from here"
+                        away -> "Off or away"
+                        connected -> "Connected"
+                        else -> "Saved"
+                    }
                     Note(if (saved.nickname != null) "$state · on the PC: ${saved.name}" else state)
                 }
             }
             FlowRow2 {
                 if (connected) SmallButton("Disconnect", onClick = vm::disconnect) else SmallButton("Connect") { vm.connectTo(saved) }
+                if (saved.fingerprint in vm.awayPcs && vm.canWake(saved) && vm.waking == null) SmallButton("Turn on") { vm.wake(saved) }
                 SmallButton("Rename") { renaming = saved }
                 SmallButton("Remove device", danger = true) { vm.removingPc = saved }
             }
+            if (vm.waking == saved.fingerprint || (vm.wakeMessage != null && vm.waking == null && saved.fingerprint in vm.awayPcs))
+                vm.wakeMessage?.let { Note(it, Modifier.padding(top = 8.dp)) }
         }
     }
     renaming?.let { target -> RenamePcDialog(target, onDone = { name -> vm.renamePc(target, name); renaming = null },
                                             onCancel = { renaming = null }) }
     SmallButton("Pair a new PC", Modifier.padding(top = 4.dp), onClick = vm::startPairing)
-    Note("Disconnect keeps the PC saved, ready to connect again without a QR code. Remove device forgets it here, and GameDeck on the PC removes this phone.",
+    Note("Every paired PC's games are in the library, also while it is off (as they were the last time). Connect picks the PC " +
+         "whose Now Playing and stats show. Turn on wakes a PC that is off: its network card must allow Wake-on-LAN, and " +
+         "GameDeck must start with Windows. Remove device forgets it here, and GameDeck on the PC removes this phone.",
          Modifier.padding(start = 4.dp, top = 8.dp))
 }
 

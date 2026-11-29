@@ -163,7 +163,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     fun games(): List<Game> {
         val here = when (where) {
-            Where.All -> vm.pcGames + vm.phoneGames
+            Where.All -> vm.allPcGames + vm.phoneGames
             Where.Pc -> vm.pcGames
             Where.Phone -> vm.phoneGames
         }
@@ -187,7 +187,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     private fun lastPlayed(game: Game) = game.lastPlayedUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
     /** Where the selection is in [list] (the first game when the selected one isn't in it). */
-    fun selectedIndex(list: List<Game>) = list.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: 0
+    fun selectedIndex(list: List<Game>) = list.indexOfFirst { it.key == selectedId }.takeIf { it >= 0 } ?: 0
 
     val isGamesTab get() = tab != statsTab
     val isStatsTab get() = tab == statsTab
@@ -320,7 +320,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         val list = games()
         if (list.isEmpty()) return
         val next = (selectedIndex(list) + step).coerceIn(0, list.size - 1)
-        selectedId = list[next].id
+        selectedId = list[next].key
     }
 
     /** A tile touched: the first touch selects it, a touch on the selected one opens its page. */
@@ -328,15 +328,15 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         if (wake()) return
         if (overlay != Overlay.None) return
         topFocus = false
-        if (game.id == selectedId) { NavSounds.play(NavSound.Select); openDetails() }
-        else { NavSounds.play(NavSound.Move); selectedId = game.id }
+        if (game.key == selectedId) { NavSounds.play(NavSound.Select); openDetails() }
+        else { NavSounds.play(NavSound.Move); selectedId = game.key }
     }
 
     fun showTab(index: Int) {
         if (overlay != Overlay.None || index == tab) return
         tab = index
         topFocus = false
-        selectedId = games().firstOrNull()?.id
+        selectedId = games().firstOrNull()?.key
         if (index == statsTab) { vm.refresh(); scope.launch { statsScroll.scrollTo(0) } }
     }
 
@@ -346,16 +346,16 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         val list = games()
         if (list.size < 2) return
         var pick: Game
-        do pick = list.random() while (pick.id == selectedId)
-        selectedId = pick.id
+        do pick = list.random() while (pick.key == selectedId)
+        selectedId = pick.key
     }
 
     private fun askToLeave() { leaveIndex = 0; overlay = Overlay.Leave }
 
     fun closeOverlay() {
         if (overlay == Overlay.Details) vm.close()
-        // a question asked from the settings ("Remove this PC?") goes back to them
-        overlay = if (overlay == Overlay.Ask) Overlay.Settings else Overlay.None
+        // a question goes back to where it was asked ("Remove this PC?": the settings)
+        overlay = if (overlay == Overlay.Ask) askBackTo else Overlay.None
     }
 
     // ---------- a question asked from the settings: its title and its answers ----------
@@ -366,13 +366,23 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         private set
     var askIndex by mutableIntStateOf(0)
 
+    /** Where a question goes back to when it closes: the settings it was asked from, or the games (from the power panel). */
+    private var askBackTo = Overlay.Settings
+
     /** Asks [title]; the selection starts on the last answer ("Cancel"), so a quick A press never removes anything. */
-    private fun ask(title: String, rows: List<ListRow>) {
+    private fun ask(title: String, rows: List<ListRow>, backTo: Overlay = Overlay.Settings) {
         askTitle = title
         askRows = rows
         askIndex = rows.indexOfLast { it.activate != null }.coerceAtLeast(0)
+        askBackTo = backTo
         overlay = Overlay.Ask
     }
+
+    /** "Turn off ATHATHIN?" from the power panel: [action] or Cancel, then back to the games. */
+    private fun confirmThen(title: String, action: String, run: () -> Unit) = ask(title, listOf(
+        ListRow(action, activate = { run(); closeOverlay() }),
+        ListRow("Cancel", activate = ::closeOverlay),
+    ), backTo = Overlay.None)
 
     // ---------- what only the activity can do (it sets these): Android's QR scanner and file pickers ----------
 
@@ -443,7 +453,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
             delay(180)
             if (AppSettings.navSounds) { NavSounds.play(NavSound.Launch); delay(NavSounds.LaunchMilliseconds) }
             pressingPlay = false
-            if (overlay != Overlay.Details || detailsGame?.id != game.id) return@launch
+            if (overlay != Overlay.Details || detailsGame?.key != game.key) return@launch
             if (game.onPhone) {
                 // back on the row of games, with this one selected, when the player comes back (like the PC)
                 overlay = Overlay.None
@@ -509,7 +519,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     private fun searchFor(text: String) {
         query = text
-        selectedId = games().firstOrNull()?.id
+        selectedId = games().firstOrNull()?.key
     }
 
     private fun handleKeyboard(button: Pad) {
@@ -600,7 +610,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     private fun showWhere(place: Where) {
         where = place
-        selectedId = games().firstOrNull()?.id
+        selectedId = games().firstOrNull()?.key
     }
 
     fun filterRows(): List<ListRow> = buildList {
@@ -614,17 +624,41 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
             add(ListRow("On this phone", isOn = { where == Where.Phone }, activate = { showWhere(Where.Phone) }))
         }
         add(ListRow("Sort by", isHeader = true))
-        for (s in Sort.entries) add(ListRow(s.label, isOn = { sort == s }, activate = { sort = s; selectedId = games().firstOrNull()?.id }))
+        for (s in Sort.entries) add(ListRow(s.label, isOn = { sort == s }, activate = { sort = s; selectedId = games().firstOrNull()?.key }))
         if (query.isNotEmpty()) {
             add(ListRow("Search", isHeader = true))
             add(ListRow("Clear the search “$query”", activate = { searchFor(""); typed = ""; closeOverlay() }))
         }
     }
 
-    fun powerRows(): List<ListRow> = listOf(
-        ListRow("Exit Big Picture", activate = ::leave),
-        ListRow("Exit GameDeck", activate = { NavSounds.play(NavSound.Exit); onQuit() }),
-    )
+    fun powerRows(): List<ListRow> = buildList {
+        // the connected PC: turn it on when it's off; otherwise close its game, sleep or shutdown (each asked first)
+        vm.pc?.let { saved ->
+            val name = vm.label(saved)
+            if (saved.fingerprint in vm.awayPcs) {
+                if (vm.canWake(saved) && vm.waking == null)
+                    add(ListRow("Turn on $name", activate = { vm.wake(saved); closeOverlay() }))
+            } else {
+                val game = vm.nowPlaying.name ?: "the game"
+                if (vm.nowPlaying.playing && !vm.closingGame)
+                    add(ListRow("Close $game on $name", activate = {
+                        confirmThen("Close $game? (it may ask to save on $name)", "Close") { vm.closeGame() }
+                    }))
+                if (vm.closeStuck)
+                    add(ListRow("Close $game anyway", activate = {
+                        confirmThen("Close $game anyway? Anything not saved is lost.", "Close anyway") { vm.closeGame(force = true) }
+                    }))
+                add(ListRow("Put $name to sleep", activate = {
+                    confirmThen("Put $name to sleep? (60 seconds first: Cancel on the PC stops it)", "Sleep") { vm.power("sleep") }
+                }))
+                add(ListRow("Turn off $name", activate = {
+                    confirmThen("Turn off $name? (60 seconds first: Cancel on the PC stops it)", "Turn off") { vm.power("shutdown") }
+                }))
+            }
+        }
+        add(ListRow("Exit Big Picture", activate = ::leave))
+        add(ListRow("Exit GameDeck", activate = { NavSounds.play(NavSound.Exit); onQuit() }))
+    }
 
     fun leaveRows(): List<ListRow> = listOf(
         ListRow("Leave Big Picture", activate = ::leave),

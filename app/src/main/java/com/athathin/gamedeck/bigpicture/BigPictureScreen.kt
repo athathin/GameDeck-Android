@@ -220,7 +220,7 @@ private fun NowPlaying(state: BigPictureState) {
     Row(Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(8.dp)).background(Deck.AccentSoft)
             .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Deck.Good))
-        Text("Playing ${playing.name} on the PC", fontSize = 13.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text("Playing ${playing.name} on ${state.vm.pcName ?: "the PC"}", fontSize = 13.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
              modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -268,7 +268,7 @@ private fun GamesRow(state: BigPictureState) {
                 userScrollEnabled = true,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                itemsIndexed(games, key = { _, g -> g.id }) { i, game ->
+                itemsIndexed(games, key = { _, g -> g.key }) { i, game ->   // (the same game on two PCs: two tiles)
                     Tile(state, game, i == index && !state.topFocus, tileWidth)
                 }
             }
@@ -460,9 +460,9 @@ private fun HintRow(state: BigPictureState, modifier: Modifier = Modifier, hints
 private fun DetailsPage(state: BigPictureState) {
     val vm = state.vm
     val game = state.detailsGame ?: return
-    val details = vm.details?.takeIf { it.game.id == game.id }
+    val details = vm.details?.takeIf { it.game.key == game.key }
     val l = state.labels
-    val cover = remember(game.id) { vm.covers.cached(game) }
+    val cover = remember(game.key) { vm.covers.cached(game) }
 
     Box(Modifier.fillMaxSize().background(Deck.Background).clickable(remember { MutableInteractionSource() }, null) { state.wake() }) {
         cover?.let {
@@ -480,12 +480,23 @@ private fun DetailsPage(state: BigPictureState) {
                 Text(subtitle(state, game), fontSize = 15.sp, color = Deck.Muted, modifier = Modifier.padding(top = 4.dp))
 
                 Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val resume = !game.onPhone && vm.nowPlaying.playing && vm.nowPlaying.id == game.id
-                    PageButton(if (resume) "Playing" else if (game.onPhone) "Play" else "Play on the PC", selected = state.detailsOnPlay,
-                               pressed = state.pressingPlay, icon = Icons.Filled.PlayArrow) {
+                    // (Now Playing is the connected PC's: the same game on another PC isn't the one playing)
+                    val resume = !game.onPhone && vm.nowPlaying.playing && vm.nowPlaying.id == game.id && game.pc == vm.pc?.fingerprint
+                    val itsPc = vm.pcOf(game)
+                    val pcLabel = itsPc?.let(vm::label) ?: "the PC"
+                    val label = when {
+                        resume -> "Playing"
+                        game.onPhone -> "Play"
+                        vm.waking != null && vm.waking == itsPc?.fingerprint -> "Turning on $pcLabel…"
+                        itsPc != null && itsPc.fingerprint in vm.awayPcs && vm.canWake(itsPc) -> "Turn on $pcLabel and play"
+                        else -> "Play on $pcLabel"
+                    }
+                    PageButton(label, selected = state.detailsOnPlay, pressed = state.pressingPlay, icon = Icons.Filled.PlayArrow) {
                         if (!state.wake()) { NavSounds.play(NavSound.Select); state.playOpenGame() }
                     }
-                    vm.launchMessage?.let { Text(it, color = Deck.Muted, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp)) }
+                    (vm.wakeMessage?.takeIf { !game.onPhone } ?: vm.launchMessage)?.let {
+                        Text(it, color = Deck.Muted, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
+                    }
                 }
 
                 game.leftOff?.takeIf { it.isNotBlank() }?.let {
@@ -829,7 +840,7 @@ private fun Switch(on: Boolean) {
  */
 @Composable
 private fun ScreenSaver(state: BigPictureState) {
-    val covers = remember { (state.vm.pcGames + state.vm.phoneGames).mapNotNull { state.vm.covers.cached(it) } }
+    val covers = remember { (state.vm.allPcGames + state.vm.phoneGames).mapNotNull { state.vm.covers.cached(it) } }
     var cover by remember { mutableStateOf<File?>(covers.randomOrNull()) }
     var spot by remember { mutableStateOf(Random.nextFloat() to Random.nextFloat()) }
     var shown by remember { mutableStateOf(false) }

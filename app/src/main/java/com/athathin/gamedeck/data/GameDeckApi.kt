@@ -77,6 +77,15 @@ class GameDeckApi(
     suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"
     suspend fun unpair() { post<ErrorAnswer>("/api/unpair", "{}") }
 
+    /** Where the PC can be woken (GameDeck 1.8+; an older one answers "Not found"). */
+    suspend fun wakeTargets(): List<WakeTarget> = get<WakeAnswer>("/api/wake").targets
+
+    /** Asks the running game to close ([force]: ends it, unsaved progress lost). "closing", or "none" when no game runs. */
+    suspend fun closeGame(force: Boolean): String = post<ResultAnswer>("/api/now-playing/close", """{"force":$force}""").result ?: "none"
+
+    /** Sleep ("sleep") or shutdown ("shutdown") after the PC's countdown, which someone at the PC can cancel. */
+    suspend fun power(action: String): ResultAnswer = post("/api/power", """{"action":"$action"}""")
+
     /**
      * Sends sessions played on this phone to the PC (a few dozen at a time: the PC takes 16 KB per request), so its stats count
      * them too. The PC skips the ones it already has. Returns how many were new there.

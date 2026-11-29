@@ -37,10 +37,25 @@ data class Game(
     val leftOff: String? = null,
     /** The Android package of one of the phone's own games; null for a game on the PC. Never sent by the PC. */
     val packageName: String? = null,
+    /** The PC it is on (its certificate's fingerprint), set by the phone; null for the phone's own games. Never sent by the PC. */
+    val pc: String? = null,
 ) {
     /** A game installed on this phone (started here), not on the PC. */
     val onPhone: Boolean get() = packageName != null
+
+    /** Tells games apart on screen: the same game on two PCs is two entries (each started on its own PC). */
+    val key: String get() = if (pc != null) "$pc/$id" else id
 }
+
+/** Where a PC can be woken (Wake-on-LAN): a network card's hardware address and its network's broadcast address. */
+@Serializable
+data class WakeTarget(val mac: String, val broadcast: String? = null, val wired: Boolean = true)
+
+@Serializable
+data class WakeAnswer(val targets: List<WakeTarget> = emptyList())
+
+@Serializable
+data class ResultAnswer(val result: String? = null, val seconds: Int = 0, val error: String? = null)
 
 @Serializable
 data class Library(val games: List<Game> = emptyList())
