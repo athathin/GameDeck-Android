@@ -101,8 +101,27 @@ class PhoneLibrary(private val context: Context) {
         prefs.edit().putStringSet("added", added).putStringSet("removed", removed).apply()
     }
 
-    private fun added() = prefs.getStringSet("added", emptySet()).orEmpty()
-    private fun removed() = prefs.getStringSet("removed", emptySet()).orEmpty()
+    fun added(): Set<String> = prefs.getStringSet("added", emptySet()).orEmpty()
+    fun removed(): Set<String> = prefs.getStringSet("removed", emptySet()).orEmpty()
+
+    /** Puts back the games added and removed by hand (from a backup). */
+    fun restoreChoices(added: Set<String>, removed: Set<String>) =
+        prefs.edit().putStringSet("added", added).putStringSet("removed", removed).apply()
+
+    /** "Scan for games": every app is checked again for a game engine (not only the ones updated since). */
+    fun forgetEngineChecks() = engineCache.edit().clear().apply()
+
+    /** Everything logged (for a backup). */
+    fun savedSessions(): Saved = load()
+
+    /** Puts back logged sessions from a backup, joined with the ones on the phone (the same session isn't counted twice). */
+    @Synchronized
+    fun restoreSessions(from: Saved) {
+        val mine = load()
+        val known = mine.sessions.map { it.packageName to it.startMillis }.toSet()
+        val joined = (mine.sessions + from.sessions.filter { (it.packageName to it.startMillis) !in known }).sortedBy { it.startMillis }
+        runCatching { sessionsFile.writeText(json.encodeToString(mine.copy(sessions = joined))) }
+    }
 
     fun launch(packageName: String): Boolean {
         val intent = pm.getLaunchIntentForPackage(packageName) ?: return false
@@ -137,6 +156,7 @@ class PhoneLibrary(private val context: Context) {
         } else emptyMap()
 
         val logged = saved.sessions.groupBy { it.packageName }
+        val notes = LeftOffStore(context).all()
 
         return gameApps.map { app ->
             val mine = logged[app.packageName].orEmpty()
@@ -150,6 +170,7 @@ class PhoneLibrary(private val context: Context) {
                 source = "This phone",
                 playtimeSeconds = seconds,
                 lastPlayedUtc = if (last > 0 && seconds > 0) Instant.ofEpochMilli(last).toString() else null,
+                leftOff = notes[app.packageName]?.text,
                 packageName = app.packageName,
             )
         }

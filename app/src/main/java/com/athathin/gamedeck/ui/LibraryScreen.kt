@@ -45,6 +45,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.athathin.gamedeck.data.SavedPc
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,24 +83,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<SavedPc?>(null) }
     val shown = vm.shownGames()
     val pcName = vm.pc?.name
-
-    removing?.let { target ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Remove ${target.name}?") },
-            text = {
-                Text("This phone forgets ${target.name}, and GameDeck on ${target.name} removes this phone. " +
-                     "To see its games again, you'll pair with a new QR code.\n\n" +
-                     "To only stop for now, use Disconnect: the PC stays saved.")
-            },
-            confirmButton = { TextButton(onClick = { vm.removePc(target); removing = null }) { Text("Remove", color = Deck.Bad) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel", color = Deck.Muted) } },
-            containerColor = Deck.Panel, titleContentColor = Deck.Text, textContentColor = Deck.Muted,
-        )
-    }
 
     Column(Modifier.fillMaxSize()) {
         // top bar
@@ -115,7 +101,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
                     val connected = vm.pc
                     if (connected != null) {
                         DropdownMenuItem(text = { Text("Disconnect from ${connected.name}") }, onClick = { menu = false; vm.disconnect() })
-                        DropdownMenuItem(text = { Text("Remove ${connected.name}", color = Deck.Bad) }, onClick = { menu = false; removing = connected })
+                        DropdownMenuItem(text = { Text("Remove ${connected.name}", color = Deck.Bad) }, onClick = { menu = false; vm.removingPc = connected })
                     } else {
                         for (saved in vm.savedPcs)
                             DropdownMenuItem(text = { Text("Connect to ${saved.name}") }, onClick = { menu = false; vm.connectTo(saved) })
@@ -127,14 +113,18 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
 
         // tabs
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (tab in Tab.entries) Chip(tab.name, vm.tab == tab) { vm.showTab(tab) }
+            for (tab in Tab.entries) {
+                if (tab == Tab.Settings) Chip("", vm.tab == tab, icon = Icons.Filled.Settings, description = "Settings") { vm.showTab(tab) }
+                else Chip(tab.name, vm.tab == tab) { vm.showTab(tab) }
+            }
         }
 
-        if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Deck.Accent, trackColor = Deck.Background)
+        if (vm.loading && vm.tab != Tab.Settings) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Deck.Accent, trackColor = Deck.Background)
 
-        if (vm.tab == Tab.Stats) {
-            StatsView(vm)
-            return@Column
+        when (vm.tab) {
+            Tab.Stats -> { StatsView(vm); return@Column }
+            Tab.Settings -> { SettingsView(vm, onChooseGames); return@Column }
+            else -> {}
         }
 
         SearchBox(vm.search, onChange = { vm.search = it })
@@ -167,7 +157,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
                 item(span = { GridItemSpan(maxLineSpan) }) { UsageAccessCard() }
             }
             if (pcName == null && vm.where != Where.Phone) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ConnectPcCard(vm, onRemove = { removing = it }) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ConnectPcCard(vm, onRemove = { vm.removingPc = it }) }
             }
 
             vm.problem?.let { problem ->
@@ -236,17 +226,40 @@ private fun SearchBox(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
+private fun Chip(text: String, selected: Boolean, small: Boolean = false, icon: ImageVector? = null, description: String? = null,
+                 onClick: () -> Unit) {
+    val selectedText = if (small) Deck.Text else Color.White
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(text, fontSize = if (small) 12.sp else 14.sp) },
+        label = {
+            if (icon != null) Icon(icon, description, modifier = Modifier.size(20.dp), tint = if (selected) selectedText else Deck.Muted)
+            else Text(text, fontSize = if (small) 12.sp else 14.sp)
+        },
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = if (small) Deck.Raised else Deck.Accent, selectedLabelColor = Color.White,
+            selectedContainerColor = if (small) Deck.Raised else Deck.Accent, selectedLabelColor = selectedText,
             containerColor = Deck.Panel, labelColor = Deck.Muted,
         ),
         border = null,
+    )
+}
+
+/** "Remove ATHATHIN?": from the menu, the "Your PC's games" card or Settings › PCs. */
+@Composable
+fun RemovePcDialog(vm: MainViewModel) {
+    val target = vm.removingPc ?: return
+    AlertDialog(
+        onDismissRequest = { vm.removingPc = null },
+        title = { Text("Remove ${target.name}?") },
+        text = {
+            Text("This phone forgets ${target.name}, and GameDeck on ${target.name} removes this phone. " +
+                 "To see its games again, you'll pair with a new QR code.\n\n" +
+                 "To only stop for now, use Disconnect: the PC stays saved.")
+        },
+        confirmButton = { TextButton(onClick = { vm.removePc(target); vm.removingPc = null }) { Text("Remove", color = Deck.Bad) } },
+        dismissButton = { TextButton(onClick = { vm.removingPc = null }) { Text("Cancel", color = Deck.Muted) } },
+        containerColor = Deck.Panel, titleContentColor = Deck.Text, textContentColor = Deck.Muted,
     )
 }
 

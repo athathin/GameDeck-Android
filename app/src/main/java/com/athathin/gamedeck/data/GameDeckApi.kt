@@ -66,6 +66,9 @@ class GameDeckApi(
     suspend fun library(): List<Game> = get<Library>("/api/library").games
     suspend fun game(id: String): GameDetails = get("/api/games/$id")
     suspend fun nowPlaying(): NowPlaying = get("/api/now-playing")
+
+    /** The PC's week starting [monday] ("2026-11-23") and the week before, for the weekly recap. */
+    suspend fun week(monday: String): WeekAnswer = get("/api/week?monday=$monday")
     /** The PC's stats; [days] of play time per day (more than the chart's 14, for the streak across both). */
     suspend fun stats(days: Int = 400): Stats = get("/api/stats?days=$days")
     suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"

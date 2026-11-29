@@ -8,6 +8,12 @@
     <!-- how long each game was played (Android's usage statistics): the user grants it in Settings › Usage access -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
+    <!-- the notices: "Game on!", break reminder, weekly recap, controller battery (Android 13+ asks the user) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Settings › System › "Remove GameDeck from this phone" opens Android's uninstall question -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <!-- the apps that can be opened from the home screen: the phone's games are found among them -->
     <queries>
         <intent>
@@ -21,6 +27,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <application
+        android:name=".GameDeckApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"

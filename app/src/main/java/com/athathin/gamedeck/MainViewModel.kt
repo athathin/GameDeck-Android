@@ -8,8 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.athathin.gamedeck.data.AppSettings
+import com.athathin.gamedeck.data.Background
 import com.athathin.gamedeck.data.CombinedStats
 import com.athathin.gamedeck.data.CoverStore
+import com.athathin.gamedeck.data.LeftOffStore
+import com.athathin.gamedeck.data.Notices
 import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.GameDeckApi
 import com.athathin.gamedeck.data.GameDetails
@@ -36,7 +40,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class Tab { Library, Recent, Stats }
+enum class Tab { Library, Recent, Stats, Settings }
 
 /** Which games the library shows: all of them, the PC's, or the phone's own. */
 enum class Where(val label: String) { All("All"), Pc("PC"), Phone("Phone") }
@@ -46,6 +50,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PcStore(app)
     val phone = PhoneLibrary(app)
     val covers = CoverStore(app)
+    private val leftOff = LeftOffStore(app)
+
+    /** The phone game whose "where did you leave off?" question is showing (after a session of 10 minutes or more). */
+    var askLeftOffFor by mutableStateOf<Game?>(null)
+        private set
+
+    /** Set when a notice is about to be needed and Android hasn't been asked yet: the screen asks for the permission. */
+    var wantsNoticePermission by mutableStateOf(false)
+
+    /** The PC whose "Remove device?" question is showing. */
+    var removingPc by mutableStateOf<SavedPc?>(null)
+
+    /** The section open in the Settings tab (null: the list of sections). */
+    var settingsSection by mutableStateOf<String?>(null)
+
+    /** The result line under "Scan for games". */
+    var scanMessage by mutableStateOf<String?>(null)
+        private set
 
     /** The PC connected now (null: none, the phone's games only). */
     var pc by mutableStateOf(store.active())
@@ -226,8 +248,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             phoneGames = withContext(Dispatchers.IO) { runCatching { phone.games() }.getOrDefault(emptyList()) }
             usageAccess = phone.hasUsageAccess()
             buildStats()
+            checkLeftOff()
         }
     }
+
+    /**
+     * Back from a phone game started from GameDeck: once its session is over (the sessions were just read), and it lasted
+     * 10 minutes or more, ask where the player left off (Settings › General).
+     */
+    private fun checkLeftOff() {
+        val (pkg, startedAt) = leftOff.lastStarted() ?: return
+        val session = phone.sessions().lastOrNull { it.packageName == pkg && it.startMillis >= startedAt - 60_000 }
+        if (session == null) {
+            // not played (yet): give up after a day, otherwise wait for the session to show up
+            if (System.currentTimeMillis() - startedAt > 24 * 3600_000L) leftOff.clearStarted()
+            return
+        }
+        leftOff.clearStarted()
+        if (AppSettings.askLeftOff && session.seconds >= LeftOffStore.ASK_AFTER_SECONDS)
+            askLeftOffFor = phoneGames.firstOrNull { it.packageName == pkg }
+    }
+
+    fun saveLeftOff(text: String) {
+        val game = askLeftOffFor ?: return
+        askLeftOffFor = null
+        leftOff.set(game.packageName!!, text)
+        refreshPhone()
+    }
+
+    fun skipLeftOff() {
+        askLeftOffFor = null
+    }
+
+    /** Settings › Library › Scan for games: every app checked again (also for a game engine), then the count. */
+    fun scanForGames() {
+        scanMessage = "Scanning…"
+        viewModelScope.launch {
+            phoneGames = withContext(Dispatchers.IO) {
+                phone.forgetEngineChecks()
+                runCatching { phone.games() }.getOrDefault(emptyList())
+            }
+            scanMessage = "Scan finished: ${phoneGames.size} ${if (phoneGames.size == 1) "game" else "games"} on this phone."
+            buildStats()
+        }
+    }
+
+    /** After a backup was imported: everything read again. */
+    fun reloadAfterImport() = refresh()
 
     private fun refreshPc() {
         val api = api ?: return
@@ -356,8 +423,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun play(game: Game) {
         if (game.onPhone) {
-            launchMessage = if (phone.launch(game.packageName!!)) null else "${game.name} couldn't be opened. Is it still installed?"
-            if (launchMessage == null) close()
+            val pkg = game.packageName!!
+            if (!phone.launch(pkg)) {
+                launchMessage = "${game.name} couldn't be opened. Is it still installed?"
+                return
+            }
+            close()
+            val app = getApplication<Application>()
+            leftOff.started(pkg)                                   // "where did you leave off?" when back
+            Background.gameStarted(app, pkg, game.name)            // the break reminder (when it is on)
+            if (AppSettings.launchNotice)
+                Notices.show(app, Notices.Kind.GameOn, Notices.ID_GAME_ON, "Game on!", game.name, timeoutMs = 6_000)
+            if (!Notices.allowed(app) && (AppSettings.launchNotice || AppSettings.breakMinutes > 0)) wantsNoticePermission = true
             return
         }
 

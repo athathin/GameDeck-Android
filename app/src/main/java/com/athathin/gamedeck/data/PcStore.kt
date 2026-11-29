@@ -53,8 +53,9 @@ class PcStore(context: Context) {
     private fun load(): Saved = prefs.getString("saved", null)
         ?.let { runCatching { json.decodeFromString<Saved>(it) }.getOrNull() } ?: Saved()
 
+    /** Written at once (commit, not apply): a pairing or a removal must not be lost if the app is closed right after. */
     private fun write(change: (Saved) -> Saved) {
-        prefs.edit().putString("saved", json.encodeToString(change(load()))).apply()
+        prefs.edit().putString("saved", json.encodeToString(change(load()))).commit()
     }
 
     /** The first version kept one PC in separate keys: becomes the list. */

@@ -1,7 +1,16 @@
 package com.athathin.gamedeck
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import com.athathin.gamedeck.data.Notices
+import com.athathin.gamedeck.ui.LeftOffDialog
+import com.athathin.gamedeck.ui.RemovePcDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -37,6 +46,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             GameDeckTheme {
                 var choosing by rememberSaveable { mutableStateOf(false) }
+
+                // the status bar's icons: light on the dark theme, dark on the light one
+                val dark = Deck.dark
+                LaunchedEffect(dark) {
+                    val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                               else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                }
+
+                // a notice is about to be needed (a setting turned on, a game started): Android 13+ asks the user, once
+                val askNotices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                LaunchedEffect(vm.wantsNoticePermission) {
+                    if (!vm.wantsNoticePermission) return@LaunchedEffect
+                    vm.wantsNoticePermission = false
+                    if (Build.VERSION.SDK_INT >= 33 && !Notices.allowed(this@MainActivity))
+                        askNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+
+                LeftOffDialog(vm)
+                RemovePcDialog(vm)
 
                 Box(Modifier.fillMaxSize().background(Deck.Background).safeDrawingPadding()) {
                     when {

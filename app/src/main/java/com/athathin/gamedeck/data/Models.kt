@@ -84,6 +84,13 @@ data class Stats(
 )
 
 @Serializable
+data class NameSeconds(val name: String, val seconds: Long)
+
+/** One week on the PC (and the week before), for the weekly recap: seconds per day and the week's most played games. */
+@Serializable
+data class WeekAnswer(val days: List<DaySeconds> = emptyList(), val top: List<NameSeconds> = emptyList())
+
+@Serializable
 data class LaunchAnswer(val result: String? = null, val error: String? = null)
 
 @Serializable
