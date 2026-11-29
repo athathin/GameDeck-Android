@@ -21,7 +21,7 @@ import com.athathin.gamedeck.R
 object Notices {
     enum class Kind(val channel: String, val title: String, val description: String, val importance: Int) {
         GameOn("game_on", "Game on!", "When a game is started from GameDeck", NotificationManager.IMPORTANCE_DEFAULT),
-        Break("break", "Break reminders", "After every so long in one session of a game", NotificationManager.IMPORTANCE_HIGH),
+        Break("break", "Break reminders", "A friendly reminder that you have been playing for quite a while", NotificationManager.IMPORTANCE_HIGH),
         Recap("recap", "Weekly recap", "Once a week, the week before", NotificationManager.IMPORTANCE_DEFAULT),
         Battery("battery", "Controller battery", "When a controller's battery runs low", NotificationManager.IMPORTANCE_HIGH),
     }

@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 
 /** What is open over the row of games (one at a time, like on the PC). */
-enum class Overlay { None, Details, Keyboard, Filters, Settings, Power, Leave }
+enum class Overlay { None, Details, Keyboard, Filters, Settings, Power, Leave, Ask }
 
 /** What the on-screen keyboard writes: the search, or the "where did you leave off?" note. */
 enum class KeyboardFor { Search, LeftOff }
@@ -253,6 +253,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
             Overlay.Filters -> handleList(button, filterRows(), ::filterIndex, { filterIndex = it }) { closeOverlay() }
             Overlay.Power -> handleList(button, powerRows(), ::powerIndex, { powerIndex = it }) { closeOverlay() }
             Overlay.Leave -> handleList(button, leaveRows(), ::leaveIndex, { leaveIndex = it }) { closeOverlay() }
+            Overlay.Ask -> handleList(button, askRows, ::askIndex, { askIndex = it }) { closeOverlay() }
             Overlay.Settings -> handleSettings(button)
         }
     }
@@ -352,7 +353,37 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     fun closeOverlay() {
         if (overlay == Overlay.Details) vm.close()
-        overlay = Overlay.None
+        // a question asked from the settings ("Remove this PC?") goes back to them
+        overlay = if (overlay == Overlay.Ask) Overlay.Settings else Overlay.None
+    }
+
+    // ---------- a question asked from the settings: its title and its answers ----------
+
+    var askTitle by mutableStateOf("")
+        private set
+    var askRows by mutableStateOf<List<ListRow>>(emptyList())
+        private set
+    var askIndex by mutableIntStateOf(0)
+
+    /** Asks [title]; the selection starts on the last answer ("Cancel"), so a quick A press never removes anything. */
+    private fun ask(title: String, rows: List<ListRow>) {
+        askTitle = title
+        askRows = rows
+        askIndex = rows.indexOfLast { it.activate != null }.coerceAtLeast(0)
+        overlay = Overlay.Ask
+    }
+
+    // ---------- what only the activity can do (it sets these): Android's QR scanner and file pickers ----------
+
+    var onScanQr: () -> Unit = {}
+    var onExportBackup: () -> Unit = {}
+    var onImportBackup: () -> Unit = {}
+    var onChooseBackupFolder: () -> Unit = {}
+
+    /** A pairing link copied on the PC ("Copy the pairing link") and sent to the phone: read from the clipboard. */
+    private fun pastePairingLink() {
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        vm.pairWith(clipboard?.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString(), showScreen = false)
     }
 
     // ---------- scrolling (stats, a game's page) ----------
@@ -583,7 +614,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     fun powerRows(): List<ListRow> = listOf(
         ListRow("Exit Big Picture", activate = ::leave),
-        ListRow("Close GameDeck", activate = { NavSounds.play(NavSound.Exit); onQuit() }),
+        ListRow("Exit GameDeck", activate = { NavSounds.play(NavSound.Exit); onQuit() }),
     )
 
     fun leaveRows(): List<ListRow> = listOf(
@@ -616,6 +647,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
             Overlay.Filters -> filterIndex = index
             Overlay.Power -> powerIndex = index
             Overlay.Leave -> leaveIndex = index
+            Overlay.Ask -> askIndex = index
             else -> {}
         }
         NavSounds.play(NavSound.Select)
@@ -634,6 +666,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     private fun openSettings() {
         topFocus = false
+        vm.clearPairError()   // (an old pairing problem isn't news any more)
         settingsSection = 0
         settingsInRows = false
         overlay = Overlay.Settings
@@ -718,13 +751,13 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         SettingsSection("General", Icons.Filled.Settings) {
             listOf(
                 heading("Games"),
-                toggle("Show a notice when a game starts", "A small \"Game on!\" when you start one of the phone's games",
+                toggle("Show a notification when a game starts", "A small \"Game on!\" when you start one of the phone's games",
                     { AppSettings.launchNotice }) { AppSettings.setLaunchNotice(it); if (it) vm.wantsNoticePermission = true },
                 toggle("Ask where I left off when a game closes", "After 10 minutes or more. Shown on the game's page",
                     { AppSettings.askLeftOff }, AppSettings::setAskLeftOff),
-                toggle("Show a weekly recap", "Once a week, a notice with the week before",
+                toggle("Show a weekly recap", "Once a week, a notification with the week before",
                     { AppSettings.weeklyRecap }) { AppSettings.setWeeklyRecap(it); if (it) vm.wantsNoticePermission = true },
-                choice("Remind me to take a break", "A notice after every so long in one session of a game started from GameDeck",
+                choice("Remind me to take a break", "A friendly reminder that you have been playing for quite a while",
                     { breakText(AppSettings.breakMinutes) }) {
                     val next = cycle(AppSettings.BreakChoices, AppSettings.breakMinutes, it)
                     AppSettings.setBreakMinutes(next)
@@ -785,7 +818,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                     { AppSettings.bpOnController }, AppSettings::setBpOnController))
                 if (Build.VERSION.SDK_INT >= 31) {
                     add(heading("Battery"))
-                    add(toggle("Warn when the battery is low", "A notice at 15% and at 5%, also during games",
+                    add(toggle("Warn when the battery is low", "A notification at 15% and at 5%, also during games",
                         { AppSettings.lowBattery }, AppSettings::setLowBattery))
                 }
             }
@@ -798,9 +831,24 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                     add(SettingRow(saved.name, if (connected) "Connected: its games are in the library" else "Paired, not connected",
                         button = if (connected) "Disconnect" else "Connect",
                         activate = { if (vm.pc?.fingerprint == saved.fingerprint) vm.disconnect() else vm.connectTo(saved) }))
+                    add(SettingRow("Remove ${saved.name}", "Forgets it here, and GameDeck on the PC removes this phone", button = "Remove",
+                        activate = {
+                            ask("Remove ${saved.name}?", listOf(
+                                ListRow("Remove", activate = { vm.removePc(saved); closeOverlay() }),
+                                ListRow("Cancel", activate = ::closeOverlay),
+                            ))
+                        }))
                 }
                 if (vm.savedPcs.isEmpty()) add(SettingRow("No PC paired yet"))
-                add(SettingRow("Pairing a new PC, removing one, backups", "Those are in the Settings tab outside Big Picture (they need the touch screen)"))
+                add(heading("Pair a new PC"))
+                val pairing = when {
+                    vm.pairing -> "Pairing… allow this phone on the PC"
+                    else -> vm.pairError
+                }
+                add(SettingRow("Scan the PC's QR code", pairing ?: "On the PC: Settings › Remote › Pair the app", button = "Scan",
+                    activate = { onScanQr() }))
+                add(SettingRow("Paste a pairing link", "The link from the PC's \"Copy the pairing link\", sent to this phone",
+                    button = "Paste", activate = ::pastePairingLink))
             }
         },
         SettingsSection("System", Icons.Filled.SettingsSuggest) {
@@ -820,6 +868,18 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 } else {
                     add(SettingRow("Updates", "The Beta doesn't update itself"))
                 }
+                add(heading("Backup"))
+                add(SettingRow("Export backup", vm.backupMessage ?: "Your settings, play sessions and notes in one file", button = "Export",
+                    activate = { onExportBackup() }))
+                add(SettingRow("Import backup", "From a file made with Export backup", button = "Import", activate = { onImportBackup() }))
+                val folder = AppSettings.backupFolder
+                add(SettingRow("Save a backup every day",
+                    if (folder == null) "Off. In a folder you choose: Google Drive, Documents…"
+                    else "On: ${vm.backupFolderName() ?: "the chosen folder"}. The last 7 days are kept",
+                    button = if (folder == null) "Choose" else "Change", activate = { onChooseBackupFolder() }))
+                if (folder != null)
+                    add(SettingRow("Stop the daily backup", "The backups already saved stay", button = "Turn off",
+                        activate = { AppSettings.setBackupFolder(null) }))
             }
         },
     )

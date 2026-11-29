@@ -64,6 +64,12 @@ class MainActivity : ComponentActivity() {
         vm.bigPicture.onLeave = vm::closeBigPicture
         vm.bigPicture.onQuit = { vm.closeBigPicture(); finishAndRemoveTask() }
 
+        // what Big Picture's settings need from the activity: pairing (the QR scanner) and the backups (Android's file pickers)
+        vm.bigPicture.onScanQr = ::scan
+        vm.bigPicture.onExportBackup = { exportBackup.launch("GameDeck-phone-backup-${java.time.LocalDate.now()}.json") }
+        vm.bigPicture.onImportBackup = { importBackup.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }
+        vm.bigPicture.onChooseBackupFolder = { backupFolder.launch(null) }
+
         // opened with a controller already connected (once per start, so leaving Big Picture sticks)
         if (savedInstanceState == null && AppSettings.bpOnController && Controllers.connected(this).isNotEmpty()) vm.openBigPicture()
 
@@ -218,14 +224,19 @@ class MainActivity : ComponentActivity() {
     /** Opened from a pairing link (gamedeck://pair?...), e.g. a QR code read by the phone's camera app. */
     private fun handleLink(intent: Intent?) {
         val link = intent?.data?.takeIf { it.scheme == "gamedeck" } ?: return
-        vm.pairWith(link.toString())
+        vm.pairWith(link.toString(), showScreen = !vm.bigPictureOpen)
     }
+
+    // Android's file pickers for the backups, for Big Picture's settings (the Settings tab has its own)
+    private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(vm::exportBackup) }
+    private val importBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importBackup) }
+    private val backupFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::chooseBackupFolder) }
 
     /** Google Play services' QR scanner: no camera permission needed, the scanning happens in its own screen. */
     private fun scan() {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(this, options).startScan()
-            .addOnSuccessListener { code -> vm.pairWith(code.rawValue) }
+            .addOnSuccessListener { code -> vm.pairWith(code.rawValue, showScreen = !vm.bigPictureOpen) }   // (Big Picture shows it itself)
             .addOnFailureListener { vm.scannerUnavailable() }
     }
 }

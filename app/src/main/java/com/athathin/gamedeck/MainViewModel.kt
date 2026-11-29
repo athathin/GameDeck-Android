@@ -255,14 +255,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         showPairing = true
     }
 
+    fun clearPairError() { if (!pairing) pairError = null }
+
     fun cancelPairing() {
         showPairing = false
         pairError = null
     }
 
-    /** A pairing link from the QR scanner, the clipboard, or a link the phone opened. */
-    fun pairWith(text: String?) {
-        showPairing = true
+    /**
+     * A pairing link from the QR scanner, the clipboard, or a link the phone opened. [showScreen] false: from Big Picture's
+     * settings, which show how it goes themselves (the pairing screen stays closed).
+     */
+    fun pairWith(text: String?, showScreen: Boolean = true) {
+        if (showScreen) showPairing = true
         val link = PairingLink.parse(text)
         if (link == null) {
             pairError = "That isn't a GameDeck pairing code. On the PC, open Settings › Remote › Pair the app."
@@ -417,6 +422,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** After a backup was imported: everything read again. */
     fun reloadAfterImport() = refresh()
+
+    // ---------- backups (Settings › System, here and in Big Picture) ----------
+
+    /** The result of the last export / import, shown under the buttons. */
+    var backupMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun exportBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { com.athathin.gamedeck.data.Backup.export(getApplication(), uri) }
+            backupMessage = if (ok) "Backup saved." else "The backup couldn't be saved there."
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { com.athathin.gamedeck.data.Backup.import(getApplication(), uri) }
+            backupMessage = if (count == null) "That isn't a backup of GameDeck for Android." else "Backup imported ($count play sessions)."
+            if (count != null) reloadAfterImport()
+        }
+    }
+
+    /** The folder for the daily backup was chosen: kept (Android remembers the permission) and the first backup saved at once. */
+    fun chooseBackupFolder(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        AppSettings.setBackupFolder(uri.toString())
+        viewModelScope.launch { withContext(Dispatchers.IO) { com.athathin.gamedeck.data.Backup.saveDaily(app, uri) } }
+    }
+
+    fun backupFolderName(): String? = AppSettings.backupFolder?.let {
+        com.athathin.gamedeck.data.Backup.folderName(getApplication(), android.net.Uri.parse(it))
+    }
 
     private fun refreshPc() {
         val api = api ?: return

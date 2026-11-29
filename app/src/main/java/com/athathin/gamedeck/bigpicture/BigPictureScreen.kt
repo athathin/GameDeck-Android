@@ -157,6 +157,10 @@ fun BigPictureScreen(state: BigPictureState) {
                 Overlay.Power -> CenterList(state, "Power", state.powerRows(), state.powerIndex)
                 Overlay.Leave -> CenterList(state, "Leave Big Picture?", state.leaveRows(), state.leaveIndex)
                 Overlay.Settings -> SettingsPage(state)
+                Overlay.Ask -> {   // a question from the settings ("Remove this PC?"), over them
+                    SettingsPage(state)
+                    CenterList(state, state.askTitle, state.askRows, state.askIndex)
+                }
                 Overlay.None -> {}
             }
 

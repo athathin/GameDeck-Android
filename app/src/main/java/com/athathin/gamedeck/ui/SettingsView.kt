@@ -84,7 +84,7 @@ import java.time.LocalDate
 private data class Section(val name: String, val icon: ImageVector, val summary: String)
 
 private val sections = listOf(
-    Section("General", Icons.Filled.Settings, "Notices, where you left off, weekly recap, breaks"),
+    Section("General", Icons.Filled.Settings, "Notifications, where you left off, weekly recap, breaks"),
     Section("Library", Icons.Filled.LibraryBooks, "Find the phone's games, play time"),
     Section("Appearance", Icons.Filled.Brush, "Theme, accent color, Big Picture's size and screen saver"),
     Section("Sound", Icons.AutoMirrored.Filled.VolumeUp, "Big Picture's sounds"),
@@ -147,17 +147,17 @@ fun SettingsView(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: () 
 private fun General(vm: MainViewModel) {
     NoticePermissionCard(vm)
     Heading("Games")
-    SwitchCard("Show a notice when a game starts", "A small \"Game on!\" notice when you start one of the phone's games from GameDeck.",
+    SwitchCard("Show a notification when a game starts", "A small \"Game on!\" notification when you start one of the phone's games from GameDeck.",
                AppSettings.launchNotice) { AppSettings.setLaunchNotice(it); if (it) vm.wantsNoticePermission = true }
     SwitchCard("Ask where I left off when a game closes",
                "After a session of 10 minutes or more of a game started from GameDeck, when you come back. Your answer shows on the game's page; you can always skip it.",
                AppSettings.askLeftOff, AppSettings::setAskLeftOff)
     SwitchCard("Show a weekly recap",
-               "Once a week, a notice with the week before: how long you played, on how many days, and your most played game. The phone's games, and your connected PC's.",
+               "Once a week, a notification with the week before: how long you played, on how many days, and your most played game. The phone's games, and your connected PC's.",
                AppSettings.weeklyRecap) { AppSettings.setWeeklyRecap(it); if (it) vm.wantsNoticePermission = true }
     Card {
         Title("Remind me to take a break")
-        Note("A notice after every so long in one session of a game started from GameDeck.")
+        Note("A friendly reminder that you have been playing for quite a while")
         Choices(AppSettings.BreakChoices, AppSettings.breakMinutes, label = { m ->
             when { m == 0 -> "Off"; m % 60 == 0 -> "${m / 60} h"; else -> "$m min" }
         }) { AppSettings.setBreakMinutes(it); if (it > 0) vm.wantsNoticePermission = true }
@@ -173,12 +173,12 @@ private fun NoticePermissionCard(vm: MainViewModel) {
     if (allowed) return
 
     Card {
-        Title("Notices are off")
-        Note("Android doesn't let GameDeck show notices yet, so the settings below have nothing to show.")
+        Title("Notifications are off")
+        Note("Android doesn't let GameDeck show notifications yet, so the settings below have nothing to show.")
         Button(onClick = {
             if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-        }, colors = accentButton(), modifier = Modifier.padding(top = 10.dp)) { Text("Allow notices") }
+        }, colors = accentButton(), modifier = Modifier.padding(top = 10.dp)) { Text("Allow notifications") }
     }
 }
 
@@ -276,7 +276,7 @@ private fun Controller(onBigPicture: () -> Unit) {
     Heading("Battery")
     if (Build.VERSION.SDK_INT >= 31) {
         SwitchCard("Warn when the controller's battery is low",
-                   "A notice at 15% and at 5%, also during games, for a controller connected to the phone that reports its battery " +
+                   "A notification at 15% and at 5%, also during games, for a controller connected to the phone that reports its battery " +
                    "(most Bluetooth controllers do). Checked every 15 minutes.",
                    AppSettings.lowBattery, AppSettings::setLowBattery)
     } else {
@@ -315,29 +315,11 @@ private fun Pcs(vm: MainViewModel) {
 @Composable
 private fun SystemSection(vm: MainViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
+    val message = vm.backupMessage
 
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { Backup.export(context, uri) }
-            message = if (ok) "Backup saved." else "The backup couldn't be saved there."
-        }
-    }
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val count = withContext(Dispatchers.IO) { Backup.import(context, uri) }
-            message = if (count == null) "That isn't a backup of GameDeck for Android." else "Backup imported ($count play sessions)."
-            if (count != null) vm.reloadAfterImport()
-        }
-    }
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            AppSettings.setBackupFolder(uri.toString())
-            scope.launch { withContext(Dispatchers.IO) { Backup.saveDaily(context, uri) } }   // the first one at once
-        }
-    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(vm::exportBackup) }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importBackup) }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::chooseBackupFolder) }
 
     Heading("Updates")
     Card {
