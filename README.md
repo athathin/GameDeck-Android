@@ -1,0 +1,69 @@
+# GameDeck for Android
+
+The phone companion of [GameDeck](https://github.com/athathin/GameDeck), the one library for all your PC game launchers.
+Browse your PC's games and start them from the couch, keep your phone's own games next to them, and see how long you play
+everywhere.
+
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070BA?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/athathin)
+
+## What it does
+
+**Your PC's games**
+- Pair with GameDeck on your PC by scanning a QR code (on the PC: Settings › Remote › Pair the app…).
+- Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
+  (its launch routine, playtime...).
+- See what's playing on the PC right now, and pair with several PCs.
+
+**Your phone's games**
+- Finds the games installed on your phone, with covers, and counts how long you play them (allow **usage access** once).
+
+**Stats**
+- Playtime on your phone, your PC and your other linked PCs together: this week, all time, streaks, your most played games,
+  the last 14 days, and a weekly recap.
+
+**Big Picture**
+- A full-screen mode for a controller (Xbox, PlayStation and others), like GameDeck's Big Picture on the PC. It opens with
+  the controller's Home button.
+
+**Also**
+- Settings like the PC's, a break reminder, the controller's battery, backups (export / import, or a daily one to a folder),
+  and updates from this page by itself.
+
+## Requirements
+
+- Android 8.0 or newer.
+- For the PC part: [GameDeck](https://github.com/athathin/GameDeck/releases/latest) 1.7.0 or newer on a Windows PC, with
+  **Remote** turned on, and the phone on the same home network (Wi-Fi) as the PC.
+
+## Download
+
+Go to the [**latest release**](https://github.com/athathin/GameDeck-Android/releases/latest), download `GameDeck.apk` on
+your phone and open it. Android asks once whether your browser (or file manager) may install apps: allow it. Google Play
+Protect may say it doesn't know the app; choose to install anyway.
+
+## Updates
+
+GameDeck checks this page for a newer release (Settings › System › Updates), downloads it, checks that it is really
+GameDeck, signed with the same key, and asks Android to install it.
+
+## Privacy
+
+GameDeck has no account, no ads and no tracking.
+
+- **Your PC**: only over your home network, encrypted, and only with the PCs you paired by scanning their QR code. Your
+  phone's play sessions are sent to them, so their Stats count your phone's play too.
+- **Steam's store** (store.steampowered.com): the names of your phone's games are looked up there for cover art, when your
+  PC can't provide one.
+- **github.com**: to look for updates.
+
+The list of apps on your phone and their usage stay on your phone. Android's cloud backup and phone-to-phone transfer copy
+nothing of GameDeck; use its own backup to move your library.
+
+## Bugs and suggestions
+
+Please [open an issue](https://github.com/athathin/GameDeck-Android/issues/new) with your phone's model and Android
+version, what you did, and what happened. Please leave out personal information.
+
+## License
+
+[MIT](LICENSE)
