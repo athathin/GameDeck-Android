@@ -237,7 +237,7 @@ private fun Appearance() {
         Title("Screen saver")
         Note("Fades to black with your covers moving around, against burn-in. Any button wakes it.")
         Choices(AppSettings.ScreenSaverChoices, AppSettings.screenSaverMinutes,
-                label = { if (it == 0) "Off" else " min" }, onPick = AppSettings::setScreenSaverMinutes)
+                label = { if (it == 0) "Off" else "$it min" }, onPick = AppSettings::setScreenSaverMinutes)
     }
 }
 
@@ -251,7 +251,7 @@ private fun Sound() {
     if (AppSettings.navSounds) {
         Card {
             Title("Volume")
-            Choices(AppSettings.SoundVolumes, AppSettings.soundVolume, label = { "%" }) {
+            Choices(AppSettings.SoundVolumes, AppSettings.soundVolume, label = { "${(it * 100).toInt()}%" }) {
                 AppSettings.setSoundVolume(it)
                 NavSounds.play(NavSound.Move)
             }

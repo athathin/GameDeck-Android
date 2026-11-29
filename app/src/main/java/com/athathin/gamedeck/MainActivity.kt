@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()   // back from a game, or from Android's usage access screen
-        if (vm.bigPictureOpen) { vm.bigPicture.noteInput(); vm.bigPicture.refreshControllers() }
+        if (vm.bigPictureOpen) { vm.bigPicture.wake(); vm.bigPicture.refreshControllers() }   // (back in front: no screen saver, the idle time starts again)
     }
 
     override fun onPause() {

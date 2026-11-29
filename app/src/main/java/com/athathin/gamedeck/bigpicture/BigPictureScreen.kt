@@ -550,10 +550,11 @@ private fun KeyboardPanel(state: BigPictureState) {
     val search = state.keyboardFor == KeyboardFor.Search
     Scrim(onClick = { state.cancelKeyboard() }) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val keyHeight = ((maxHeight - 200.dp) / KeyLayout.size).coerceIn(26.dp, 44.dp)
+            val keyHeight = ((maxHeight - 215.dp) / KeyLayout.size).coerceIn(20.dp, 44.dp)
             Column(
                 Modifier.widthIn(max = 680.dp).fillMaxWidth(0.92f).clip(RoundedCornerShape(14.dp)).background(Deck.Panel)
-                    .clickable(remember { MutableInteractionSource() }, null) {}.padding(16.dp),
+                    .clickable(remember { MutableInteractionSource() }, null) {}
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(if (search) "Search" else "Where did you leave off?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                 if (!search) Text("In ${state.leftOffGame?.name}. A word or two is enough; it shows on the game's page.",
@@ -588,7 +589,7 @@ private fun KeyboardPanel(state: BigPictureState) {
                                         .clickable { state.touchKey(r, c) },
                                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(shown, fontSize = if (key.length == 1) 18.sp else 14.sp, fontWeight = FontWeight.SemiBold,
+                                    Text(shown, fontSize = if (key.length == 1) (if (keyHeight < 30.dp) 14.sp else 18.sp) else (if (keyHeight < 30.dp) 12.sp else 14.sp), fontWeight = FontWeight.SemiBold,
                                          color = if (selected) Color.White else Deck.Text, maxLines = 1)
                                     if (button != null && state.shownKind != ControllerKind.None) {
                                         Text(button, fontSize = 11.sp, color = if (selected) Color.White else Deck.Muted,
