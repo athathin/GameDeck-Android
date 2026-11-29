@@ -37,11 +37,17 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.athathin.gamedeck.data.SavedPc
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,8 +81,24 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<SavedPc?>(null) }
     val shown = vm.shownGames()
     val pcName = vm.pc?.name
+
+    removing?.let { target ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${target.name}?") },
+            text = {
+                Text("This phone forgets ${target.name}, and GameDeck on ${target.name} removes this phone. " +
+                     "To see its games again, you'll pair with a new QR code.\n\n" +
+                     "To only stop for now, use Disconnect: the PC stays saved.")
+            },
+            confirmButton = { TextButton(onClick = { vm.removePc(target); removing = null }) { Text("Remove", color = Deck.Bad) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel", color = Deck.Muted) } },
+            containerColor = Deck.Panel, titleContentColor = Deck.Text, textContentColor = Deck.Muted,
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         // top bar
@@ -90,10 +112,15 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Deck.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Choose the phone's games") }, onClick = { menu = false; onChooseGames() })
-                    if (pcName != null)
-                        DropdownMenuItem(text = { Text("Disconnect from $pcName") }, onClick = { menu = false; vm.disconnect() })
-                    else
-                        DropdownMenuItem(text = { Text("Connect to a PC") }, onClick = { menu = false; vm.startPairing() })
+                    val connected = vm.pc
+                    if (connected != null) {
+                        DropdownMenuItem(text = { Text("Disconnect from ${connected.name}") }, onClick = { menu = false; vm.disconnect() })
+                        DropdownMenuItem(text = { Text("Remove ${connected.name}", color = Deck.Bad) }, onClick = { menu = false; removing = connected })
+                    } else {
+                        for (saved in vm.savedPcs)
+                            DropdownMenuItem(text = { Text("Connect to ${saved.name}") }, onClick = { menu = false; vm.connectTo(saved) })
+                    }
+                    DropdownMenuItem(text = { Text("Pair a new PC") }, onClick = { menu = false; vm.startPairing() })
                 }
             }
         }
@@ -110,19 +137,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
             return@Column
         }
 
-        OutlinedTextField(
-            value = vm.search,
-            onValueChange = { vm.search = it },
-            placeholder = { Text("Search your games") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Deck.Accent, unfocusedBorderColor = Deck.Raised,
-                focusedContainerColor = Deck.Panel, unfocusedContainerColor = Deck.Panel,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
+        SearchBox(vm.search, onChange = { vm.search = it })
 
         // where the games are (only worth asking once there are two places)
         if (pcName != null) {
@@ -152,7 +167,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
                 item(span = { GridItemSpan(maxLineSpan) }) { UsageAccessCard() }
             }
             if (pcName == null && vm.where != Where.Phone) {
-                item(span = { GridItemSpan(maxLineSpan) }) { ConnectPcCard(vm) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ConnectPcCard(vm, onRemove = { removing = it }) }
             }
 
             vm.problem?.let { problem ->
@@ -183,6 +198,43 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit) {
     }
 }
 
+/**
+ * The search box: its fill, its border and its clipping are one and the same rounded shape (Material's outlined field draws
+ * its fill and its outline separately, and their corners didn't quite meet).
+ */
+@Composable
+private fun SearchBox(value: String, onChange: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = TextStyle(color = Deck.Text, fontSize = 16.sp),
+        cursorBrush = SolidColor(Deck.Accent),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().clip(shape).background(Deck.Panel)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) Deck.Accent else Deck.Raised, shape)
+                    .padding(start = 14.dp, end = 4.dp).height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, null, tint = Deck.Muted)
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Text("Search your games", color = Deck.Dim, fontSize = 16.sp)
+                    field()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Clear", tint = Deck.Muted) }
+                }
+            }
+        },
+    )
+}
+
 @Composable
 private fun Chip(text: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
     FilterChip(
@@ -211,13 +263,28 @@ private fun UsageAccessCard() {
     }
 }
 
+/** No PC connected: the saved ones (Connect, or remove), or pairing a new one. */
 @Composable
-private fun ConnectPcCard(vm: MainViewModel) {
+private fun ConnectPcCard(vm: MainViewModel, onRemove: (SavedPc) -> Unit) {
     Card {
         Text("Your PC's games here too", fontWeight = FontWeight.SemiBold, color = Deck.Text)
-        Text("Connect to GameDeck on your PC to see its library and start its games from the phone.",
-             color = Deck.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = vm::startPairing, contentPadding = PaddingValues(0.dp)) { Text("Connect to a PC", color = Deck.Accent) }
+        Text(
+            if (vm.savedPcs.isEmpty()) "Connect to GameDeck on your PC to see its library and start its games from the phone."
+            else "Connect to a PC you paired before, or pair a new one.",
+            color = Deck.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+        for (saved in vm.savedPcs) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Computer, null, tint = Deck.Muted, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(saved.name, color = Deck.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { vm.connectTo(saved) }) { Text("Connect", color = Deck.Accent) }
+                TextButton(onClick = { onRemove(saved) }) { Text("Remove", color = Deck.Muted) }
+            }
+        }
+        TextButton(onClick = vm::startPairing, contentPadding = PaddingValues(0.dp)) {
+            Text(if (vm.savedPcs.isEmpty()) "Connect to a PC" else "Pair a new PC", color = Deck.Accent)
+        }
     }
 }
 
@@ -274,14 +341,16 @@ fun GameTile(game: Game, vm: MainViewModel, subtitle: String) {
 }
 
 /**
- * The cover, over a colored placeholder with the name. A PC game's comes from the PC; a phone game shows its app icon, and
- * the PC looks a real cover up for it while paired (it covers the icon once it has arrived).
+ * The cover, over a colored placeholder with the name (and a phone game's app icon). Covers are kept on the phone once found
+ * (CoverStore), so they show with or without a PC; one not found yet is looked for when the tile appears.
  */
 @Composable
 fun Cover(game: Game, vm: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val api = vm.api
-    val images = vm.images
+    var file by remember(game.id) { mutableStateOf(vm.covers.cached(game)) }
+    LaunchedEffect(game.id, vm.api) {
+        if (file == null) file = vm.covers.fetch(game, vm.api)
+    }
 
     Box(
         modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(placeholder(game.name)),
@@ -299,14 +368,8 @@ fun Cover(game: Game, vm: MainViewModel, modifier: Modifier = Modifier) {
         Text(game.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2,
              overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
 
-        val url = when {
-            api == null -> null
-            game.onPhone -> api.coverLookupUrl(game.name, game.packageName!!)
-            else -> api.coverUrl(game.id)
-        }
-        if (url != null && images != null) {
-            AsyncImage(model = url, imageLoader = images, contentDescription = game.name,
-                       contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        file?.let {
+            AsyncImage(model = it, contentDescription = game.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }

@@ -54,6 +54,15 @@ class GameDeckApi(
     fun coverLookupUrl(name: String, packageName: String) =
         "https://${hosts.first()}:${pc.port}/api/cover-lookup?name=${java.net.URLEncoder.encode(name, "UTF-8")}&package=$packageName"
 
+    /**
+     * A picture from the PC (a cover), or null when it has none. Throws when the PC can't be reached (so that isn't taken for
+     * "no cover"). Blocking: call off the main thread.
+     */
+    fun download(url: String): ByteArray? =
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (r.isSuccessful) r.body?.bytes()?.takeIf { it.isNotEmpty() } else null
+        }
+
     suspend fun library(): List<Game> = get<Library>("/api/library").games
     suspend fun game(id: String): GameDetails = get("/api/games/$id")
     suspend fun nowPlaying(): NowPlaying = get("/api/now-playing")

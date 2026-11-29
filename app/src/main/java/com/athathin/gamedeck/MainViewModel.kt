@@ -8,8 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import coil.ImageLoader
 import com.athathin.gamedeck.data.CombinedStats
+import com.athathin.gamedeck.data.CoverStore
 import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.GameDeckApi
 import com.athathin.gamedeck.data.GameDetails
@@ -45,12 +45,16 @@ enum class Where(val label: String) { All("All"), Pc("PC"), Phone("Phone") }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PcStore(app)
     val phone = PhoneLibrary(app)
+    val covers = CoverStore(app)
 
-    var pc by mutableStateOf(store.load())
+    /** The PC connected now (null: none, the phone's games only). */
+    var pc by mutableStateOf(store.active())
         private set
     var api by mutableStateOf(pc?.let(::apiFor))
         private set
-    var images by mutableStateOf(api?.let { imagesFor(it) })
+
+    /** Every PC this phone is paired with, connected or not. */
+    var savedPcs by mutableStateOf(store.all())
         private set
 
     // pairing (the pairing screen is shown on top of the library while [showPairing])
@@ -100,13 +104,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val games: List<Game> get() = (pcGames + phoneGames).sortedBy { it.name.lowercase() }
 
     private fun apiFor(saved: SavedPc) = GameDeckApi(saved) { hosts ->
-        store.save(saved.copy(hosts = hosts))   // the address that answered is tried first next time
+        store.update(saved.copy(hosts = hosts))   // the address that answered is tried first next time
     }
-
-    private fun imagesFor(api: GameDeckApi) = ImageLoader.Builder(getApplication())
-        .okHttpClient(api.http)
-        .crossfade(true)
-        .build()
 
     // ---------- pairing ----------
 
@@ -135,7 +134,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val saved = GameDeckApi.pair(link, deviceName())
-                store.save(saved)
+                store.saveAndConnect(saved)
+                covers.forgetMisses()   // (this PC may find covers the others didn't)
                 connect(saved)
                 showPairing = false
             } catch (e: PcException) {
@@ -158,25 +158,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun connect(saved: SavedPc) {
+        polling?.cancel()
         pc = saved
-        api = apiFor(saved).also { images = imagesFor(it) }
+        api = apiFor(saved)
+        savedPcs = store.all()
         pcGames = emptyList()
+        problem = null
         refresh()
     }
 
-    /** Forgets the PC (and tells it, when it can be reached). The phone's own games stay. */
-    fun disconnect() {
-        val old = api
-        viewModelScope.launch { runCatching { old?.unpair() } }
-        forgetPc()
+    /** Connects to a PC paired before (no QR code needed). */
+    fun connectTo(saved: SavedPc) {
+        store.connect(saved.fingerprint)
+        connect(saved)
     }
 
-    private fun forgetPc() {
-        store.clear()
+    /** Stops using the PC: its games leave the library, but it stays saved, ready to connect again. */
+    fun disconnect() {
+        store.disconnect()
+        dropPc()
+    }
+
+    /**
+     * Forgets a PC: the phone removes it, and GameDeck on the PC removes the phone (when it can be reached; otherwise the PC
+     * keeps listing the phone until it is removed there, in Settings › Remote). Seeing its games again needs a new QR code.
+     */
+    fun removePc(saved: SavedPc) {
+        val api = if (saved.fingerprint == pc?.fingerprint) api else apiFor(saved)
+        viewModelScope.launch { runCatching { api?.unpair() } }
+        store.remove(saved.fingerprint)
+        savedPcs = store.all()
+        if (saved.fingerprint == pc?.fingerprint) dropPc()
+    }
+
+    private fun dropPc() {
         polling?.cancel()
         pc = null
         api = null
-        images = null
+        savedPcs = store.all()
         pcGames = emptyList()
         pcStats = null
         problem = null
@@ -256,8 +275,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun handle(e: Exception) {
         when (e) {
             is NotPairedException -> {
-                forgetPc()
-                problem = "GameDeck on the PC no longer knows this phone. Connect it again to see the PC's games."
+                val name = pc?.name ?: "The PC"
+                pc?.let { store.remove(it.fingerprint) }   // its key no longer works: nothing to keep
+                dropPc()
+                problem = "$name no longer knows this phone (it was removed there). Pair it again to see its games."
             }
             is PcException -> problem = e.message
             is UnreachableException -> problem = "Can't reach ${pc?.name ?: "the PC"}. Is it on, with GameDeck running and Remote turned on?"

@@ -1,8 +1,11 @@
 package com.athathin.gamedeck.data
 
 import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 
-/** The PC this app is paired with. */
+/** A PC this app is paired with. Its certificate fingerprint tells PCs apart (a name can change, or be the same twice). */
+@Serializable
 data class SavedPc(
     val name: String,
     val hosts: List<String>,
@@ -12,33 +15,62 @@ data class SavedPc(
 )
 
 /**
- * Remembers the paired PC in the app's private storage (no other app can read it). One PC for now; the key it holds only
- * works on that PC, and only over the encrypted connection to the pinned certificate.
+ * The PCs this phone is paired with, and which one is connected now (none after "Disconnect": the PC stays saved, and
+ * connecting again needs no QR code). Kept in the app's private storage: no other app can read it. The keys only work on
+ * their own PC, and only over the encrypted connection to its pinned certificate.
  */
 class PcStore(context: Context) {
     private val prefs = context.getSharedPreferences("pc", Context.MODE_PRIVATE)
 
-    fun load(): SavedPc? {
-        val token = prefs.getString("token", null) ?: return null
-        val fingerprint = prefs.getString("fingerprint", null) ?: return null
-        return SavedPc(
-            name = prefs.getString("name", "PC") ?: "PC",
-            hosts = prefs.getString("hosts", "").orEmpty().split(',').filter { it.isNotBlank() },
-            port = prefs.getInt("port", 47820),
-            fingerprint = fingerprint,
-            token = token,
-        )
+    @Serializable
+    private data class Saved(val pcs: List<SavedPc> = emptyList(), val active: String? = null)
+
+    init {
+        migrate()
     }
 
-    fun save(pc: SavedPc) {
-        prefs.edit()
-            .putString("name", pc.name)
-            .putString("hosts", pc.hosts.joinToString(","))
-            .putInt("port", pc.port)
-            .putString("fingerprint", pc.fingerprint)
-            .putString("token", pc.token)
-            .apply()
+    fun all(): List<SavedPc> = load().pcs
+
+    /** The PC connected now, or null. */
+    fun active(): SavedPc? = load().let { saved -> saved.pcs.firstOrNull { it.fingerprint == saved.active } }
+
+    /** Adds the PC (or updates the one with the same certificate) and makes it the connected one. */
+    fun saveAndConnect(pc: SavedPc) = write { s -> Saved(s.pcs.filter { it.fingerprint != pc.fingerprint } + pc, pc.fingerprint) }
+
+    /** Keeps what changed about a saved PC (the address that answered last). */
+    fun update(pc: SavedPc) = write { s -> s.copy(pcs = s.pcs.map { if (it.fingerprint == pc.fingerprint) pc else it }) }
+
+    fun connect(fingerprint: String) = write { s -> s.copy(active = fingerprint.takeIf { f -> s.pcs.any { it.fingerprint == f } }) }
+
+    /** No PC connected; all stay saved. */
+    fun disconnect() = write { s -> s.copy(active = null) }
+
+    /** Forgets the PC. */
+    fun remove(fingerprint: String) = write { s ->
+        Saved(s.pcs.filter { it.fingerprint != fingerprint }, s.active.takeIf { it != fingerprint })
     }
 
-    fun clear() = prefs.edit().clear().apply()
+    private fun load(): Saved = prefs.getString("saved", null)
+        ?.let { runCatching { json.decodeFromString<Saved>(it) }.getOrNull() } ?: Saved()
+
+    private fun write(change: (Saved) -> Saved) {
+        prefs.edit().putString("saved", json.encodeToString(change(load()))).apply()
+    }
+
+    /** The first version kept one PC in separate keys: becomes the list. */
+    private fun migrate() {
+        val token = prefs.getString("token", null) ?: return
+        val fingerprint = prefs.getString("fingerprint", null)
+        if (fingerprint != null) {
+            val old = SavedPc(
+                name = prefs.getString("name", "PC") ?: "PC",
+                hosts = prefs.getString("hosts", "").orEmpty().split(',').filter { it.isNotBlank() },
+                port = prefs.getInt("port", 47820),
+                fingerprint = fingerprint,
+                token = token,
+            )
+            prefs.edit().remove("token").remove("fingerprint").remove("name").remove("hosts").remove("port").apply()
+            saveAndConnect(old)
+        }
+    }
 }
