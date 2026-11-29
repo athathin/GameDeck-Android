@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Big Picture gives the whole window the focus: Android would grey all of it over with its focus highlight
+        window.decorView.defaultFocusHighlightEnabled = false
         if (savedInstanceState == null) handleLink(intent)
 
         // Big Picture's way out (Power › Exit Big Picture, or Back), and Power › Close GameDeck
@@ -198,6 +200,7 @@ class MainActivity : ComponentActivity() {
         } else {
             (window.decorView as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             window.decorView.isFocusableInTouchMode = false
+            window.decorView.clearFocus()
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             bars.show(WindowInsetsCompat.Type.systemBars())
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

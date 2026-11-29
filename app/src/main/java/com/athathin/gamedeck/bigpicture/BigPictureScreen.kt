@@ -434,7 +434,7 @@ private fun Chip(text: String, onClick: (() -> Unit)? = null) {
 private fun Round(text: String) {
     if (text.length > 2) return Chip(text)   // (the keyboard's keys: Enter, Esc)
     Box(Modifier.size(28.dp).clip(CircleShape).background(Deck.Raised), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
+        ButtonGlyph(text, Deck.Text, fontSize = 14.sp, markSize = 13.dp)
     }
 }
 
@@ -592,8 +592,8 @@ private fun KeyboardPanel(state: BigPictureState) {
                                     Text(shown, fontSize = if (key.length == 1) (if (keyHeight < 30.dp) 14.sp else 18.sp) else (if (keyHeight < 30.dp) 12.sp else 14.sp), fontWeight = FontWeight.SemiBold,
                                          color = if (selected) Color.White else Deck.Text, maxLines = 1)
                                     if (button != null && state.shownKind != ControllerKind.None) {
-                                        Text(button, fontSize = 11.sp, color = if (selected) Color.White else Deck.Muted,
-                                             modifier = Modifier.padding(start = 6.dp))
+                                        ButtonGlyph(button, if (selected) Color.White else Deck.Muted, fontSize = 11.sp, markSize = 9.dp,
+                                                    weight = FontWeight.Normal, modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }
                             }

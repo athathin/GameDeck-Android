@@ -45,8 +45,11 @@ data class ButtonLabels(
     }
 }
 
-/** A connected controller: its name, its family, and its battery when it tells (Android 12 and later). */
-data class Controller(val id: Int, val name: String, val kind: ControllerKind, val batteryPercent: Int?)
+/**
+ * A connected controller: its name, its family, and its battery when it tells (Android 12 and later). [ids] are all of its
+ * input devices: a PlayStation controller is three of them on Android (the buttons, the touchpad, the motion sensors).
+ */
+data class Controller(val id: Int, val name: String, val kind: ControllerKind, val batteryPercent: Int?, val ids: Set<Int> = setOf(id))
 
 object Controllers {
     /** The family from the USB / Bluetooth vendor (Sony, Nintendo); everything else has Xbox-style buttons on Android. */
@@ -64,16 +67,33 @@ object Controllers {
                sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
     }
 
+    /** The parts a controller adds next to its buttons ("Wireless Controller Touchpad"): never shown as a controller of their own. */
+    private val partSuffix = Regex("""\s+(Touchpad|Motion Sensors)$""", RegexOption.IGNORE_CASE)
+
     fun connected(context: Context): List<Controller> {
         val input = context.getSystemService(InputManager::class.java)
-        return input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it) }.filter(::isController).map(::describe)
+        val devices = input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it) }.filter(::isController)
+        // a touchpad or motion-sensor part joins the controller with the same vendor, product and name (no such controller: it stays alone)
+        val (parts, mains) = devices.partition { partSuffix.containsMatchIn(it.name) }
+        val joined = mains.associateWith { mutableListOf(it) }
+        val alone = mutableListOf<InputDevice>()
+        for (part in parts) {
+            val main = mains.firstOrNull { it.vendorId == part.vendorId && it.productId == part.productId && it.name == part.name.replace(partSuffix, "") }
+            if (main != null) joined.getValue(main) += part else alone += part
+        }
+        return joined.values.map(::describe) + alone.map { describe(listOf(it)) }
     }
 
-    fun describe(device: InputDevice): Controller {
-        val battery = if (Build.VERSION.SDK_INT >= 31) {
-            device.batteryState.takeIf { it.isPresent && !it.capacity.isNaN() }?.let { (it.capacity * 100).toInt() }
+    fun describe(device: InputDevice): Controller = describe(listOf(device))
+
+    /** One controller from its input devices (the first one is the main one); the battery is whichever part reports it. */
+    private fun describe(devices: List<InputDevice>): Controller {
+        val main = devices.first()
+        val battery = if (Build.VERSION.SDK_INT >= 31) devices.firstNotNullOfOrNull { d ->
+            d.batteryState.takeIf { it.isPresent && !it.capacity.isNaN() }?.let { (it.capacity * 100).toInt() }
         } else null
-        return Controller(device.id, device.name, kindOf(device.vendorId, device.name), battery)
+        val name = main.name.replace(partSuffix, "")
+        return Controller(main.id, name, kindOf(main.vendorId, name), battery, devices.map { it.id }.toSet())
     }
 
     /**

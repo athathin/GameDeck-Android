@@ -125,7 +125,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     /** A controller came or went (or its battery changed): the top bar shows the one in use, else the first one. */
     fun refreshControllers() {
         val all = Controllers.connected(app)
-        val current = all.firstOrNull { it.id == lastDeviceId } ?: all.firstOrNull()
+        val current = all.firstOrNull { lastDeviceId in it.ids } ?: all.firstOrNull()
         controllerName = current?.name
         battery = current?.batteryPercent
         kind = current?.kind ?: ControllerKind.None
