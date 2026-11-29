@@ -1,0 +1,93 @@
+package com.athathin.gamedeck.data
+
+import kotlinx.serialization.Serializable
+
+/** The answers of GameDeck on the PC (RemoteServer.cs). Unknown fields are ignored, so newer GameDecks stay readable. */
+
+@Serializable
+data class PcInfo(
+    val app: String = "",
+    val api: Int = 0,
+    val beta: Boolean = false,
+    val version: String = "",
+    val pc: String = "",
+    val port: Int = 0,
+    val tls: Boolean = false,
+)
+
+@Serializable
+data class PairAnswer(val token: String, val pc: String = "")
+
+@Serializable
+data class Game(
+    val id: String,
+    val name: String,
+    val source: String = "",
+    val playtimeSeconds: Long = 0,
+    val lastPlayedUtc: String? = null,
+    val addedUtc: String? = null,
+    val favorite: Boolean = false,
+    val rating: Int = 0,
+    val status: String? = null,
+    val genres: List<String> = emptyList(),
+    val sizeBytes: Long? = null,
+    val achievements: String? = null,
+    val leftOff: String? = null,
+)
+
+@Serializable
+data class Library(val games: List<Game> = emptyList())
+
+@Serializable
+data class History(val sessions: Int = 0, val averageSeconds: Long = 0, val longestSeconds: Long = 0, val daysPlayed: Int = 0)
+
+@Serializable
+data class SessionLine(val `when`: String = "", val duration: String = "")
+
+@Serializable
+data class GameDetails(
+    val game: Game,
+    val description: String? = null,
+    val developers: List<String>? = null,
+    val publishers: List<String>? = null,
+    val released: String? = null,
+    val metacritic: Int? = null,
+    val notes: String? = null,
+    val history: History? = null,
+    val recentSessions: List<SessionLine> = emptyList(),
+)
+
+@Serializable
+data class NowPlaying(val playing: Boolean = false, val id: String? = null, val name: String? = null, val sinceUtc: String? = null)
+
+@Serializable
+data class DaySeconds(val date: String, val seconds: Long)
+
+@Serializable
+data class TopGame(val id: String, val name: String, val seconds: Long)
+
+@Serializable
+data class Stats(
+    val games: Int = 0,
+    val gamesPlayed: Int = 0,
+    val totalSeconds: Long = 0,
+    val thisWeekSeconds: Long = 0,
+    val streakDays: Int = 0,
+    val longestStreakDays: Int = 0,
+    val lastDays: List<DaySeconds> = emptyList(),
+    val mostPlayed: List<TopGame> = emptyList(),
+)
+
+@Serializable
+data class LaunchAnswer(val result: String? = null, val error: String? = null)
+
+@Serializable
+data class ErrorAnswer(val error: String? = null)
+
+/** "45 min", "12 h 30 min", "< 1 min", or "Not played". */
+fun formatPlaytime(seconds: Long): String = when {
+    seconds <= 0 -> "Not played"
+    seconds < 60 -> "< 1 min"
+    seconds < 3600 -> "${seconds / 60} min"
+    else -> "${seconds / 3600} h ${seconds % 3600 / 60} min"
+}

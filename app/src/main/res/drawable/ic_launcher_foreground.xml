@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a simple game pad, white on the accent color (a placeholder until GameDeck's own icon is drawn for Android) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,40h32c8.8,0 15,6.6 16,15l2,12c0.8,5 -2.6,9 -7.4,9c-2.8,0 -5,-1.4 -6.4,-3.6L70,66H38l-4.2,6.4C32.4,74.6 30.2,76 27.4,76C22.6,76 19.2,72 20,67l2,-12C23,46.6 29.2,40 38,40z" />
+    <path
+        android:fillColor="#FF8037FE"
+        android:pathData="M36,49h4v5h5v4h-5v5h-4v-5h-5v-4h5z" />
+    <path
+        android:fillColor="#FF8037FE"
+        android:pathData="M68,51m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0M75,57m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+</vector>

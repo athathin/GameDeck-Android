@@ -1,0 +1,165 @@
+package com.athathin.gamedeck.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+
+/** GameDeck on the PC said this device isn't (or is no longer) paired. */
+class NotPairedException : IOException("Not paired")
+
+/** GameDeck answered with an error of its own (its message is meant for the user). */
+class PcException(message: String) : IOException(message)
+
+/** None of the PC's addresses answered, and it couldn't be found on the network. */
+class UnreachableException : IOException("The PC can't be reached")
+
+val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+private val JSON_TYPE = "application/json".toMediaType()
+
+/**
+ * Talks to GameDeck on the PC over the encrypted connection (pinned certificate). Tries the address that worked last, then the
+ * PC's other addresses, then asks the network "where is GameDeck?" (the PC's address can change). [onHostChanged] is told
+ * when another address was found, so it is tried first next time.
+ */
+class GameDeckApi(
+    private val pc: SavedPc,
+    private val onHostChanged: (List<String>) -> Unit = {},
+) {
+    private var hosts = pc.hosts
+
+    /** Pinned TLS and the device's key on every request (also used for the covers). */
+    val http: OkHttpClient = PinnedTrustManager.client(pc.fingerprint).newBuilder()
+        .addInterceptor(Interceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${pc.token}").build())
+        })
+        .build()
+
+    /** The address of a game's cover (Coil loads it with [http]). */
+    fun coverUrl(id: String) = "https://${hosts.first()}:${pc.port}/api/games/$id/cover"
+
+    suspend fun library(): List<Game> = get<Library>("/api/library").games
+    suspend fun game(id: String): GameDetails = get("/api/games/$id")
+    suspend fun nowPlaying(): NowPlaying = get("/api/now-playing")
+    suspend fun stats(): Stats = get("/api/stats")
+    suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"
+    suspend fun unpair() { post<ErrorAnswer>("/api/unpair", "{}") }
+
+    private suspend inline fun <reified T> get(path: String): T = json.decodeFromString(call(path, null))
+    private suspend inline fun <reified T> post(path: String, body: String): T = json.decodeFromString(call(path, body))
+
+    private suspend fun call(path: String, body: String?): String = withContext(Dispatchers.IO) {
+        try {
+            send(hosts.first(), path, body)
+        } catch (e: IOException) {
+            if (e is NotPairedException || e is PcException) throw e
+
+            // the address that worked last doesn't answer: the others, then the network
+            for (other in hosts.drop(1)) {
+                runCatching { return@withContext send(other, path, body).also { remember(other) } }
+                    .onFailure { if (it is NotPairedException || it is PcException) throw it }
+            }
+            val found = discover(pc.port, pc.name) ?: throw UnreachableException()
+            send(found, path, body).also { remember(found) }
+        }
+    }
+
+    private fun remember(host: String) {
+        hosts = listOf(host) + hosts.filter { it != host }
+        onHostChanged(hosts)
+    }
+
+    private fun send(host: String, path: String, body: String?): String {
+        val request = Request.Builder().url("https://$host:${pc.port}$path")
+            .apply { if (body != null) post(body.toRequestBody(JSON_TYPE)) }
+            .build()
+
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (response.code == 401) throw NotPairedException()
+            if (!response.isSuccessful) {
+                val message = runCatching { json.decodeFromString<ErrorAnswer>(text).error }.getOrNull()
+                throw PcException(message ?: "GameDeck on the PC answered with an error (${response.code}).")
+            }
+            return text
+        }
+    }
+
+    companion object {
+        /**
+         * Pairs with the PC from the QR code: connects to the first of its addresses that answers (pinned to the QR code's
+         * certificate) and hands over the one-time secret. Returns the PC to save.
+         */
+        suspend fun pair(link: PairingLink, deviceName: String): SavedPc = withContext(Dispatchers.IO) {
+            val client = PinnedTrustManager.client(link.fingerprint)
+            var lastError: IOException = UnreachableException()
+
+            for (host in link.hosts) {
+                try {
+                    val body = json.encodeToString(PairRequest(deviceName, link.secret)).toRequestBody(JSON_TYPE)
+                    val request = Request.Builder().url("https://$host:${link.port}/api/pair-qr").post(body).build()
+
+                    client.newCall(request).execute().use { response ->
+                        val text = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            val message = runCatching { json.decodeFromString<ErrorAnswer>(text).error }.getOrNull()
+                            throw PcException(message ?: "Pairing didn't work (${response.code}).")
+                        }
+                        val answer = json.decodeFromString<PairAnswer>(text)
+                        val name = answer.pc.ifEmpty { link.pc }
+                        return@withContext SavedPc(name, listOf(host) + link.hosts.filter { it != host }, link.port, link.fingerprint, answer.token)
+                    }
+                } catch (e: PcException) {
+                    throw e   // the PC answered: no point trying its other addresses
+                } catch (e: IOException) {
+                    lastError = e
+                }
+            }
+            throw if (lastError is UnreachableException) lastError else UnreachableException()
+        }
+
+        /**
+         * "Where is GameDeck?": a broadcast on the home network; the GameDeck called [pcName] answers with its info. Its address
+         * is only a hint: the connection is still checked against the pinned certificate.
+         */
+        fun discover(port: Int, pcName: String, timeoutMs: Int = 1500): String? = try {
+            DatagramSocket().use { socket ->
+                socket.broadcast = true
+                socket.soTimeout = timeoutMs
+                val message = "GameDeck-Discover-1".toByteArray()
+                socket.send(DatagramPacket(message, message.size, InetAddress.getByName("255.255.255.255"), port))
+
+                val buffer = ByteArray(1024)
+                val deadline = System.currentTimeMillis() + timeoutMs
+                var found: String? = null
+                while (found == null && System.currentTimeMillis() < deadline) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    socket.receive(packet)
+                    val info = runCatching { json.decodeFromString<PcInfo>(String(packet.data, 0, packet.length)) }.getOrNull()
+                    if (info?.app == "GameDeck" && info.pc.equals(pcName, ignoreCase = true))
+                        found = packet.address.hostAddress
+                }
+                found
+            }
+        } catch (e: SocketTimeoutException) {
+            null
+        } catch (e: IOException) {
+            null
+        }
+    }
+}
+
+@Serializable
+private data class PairRequest(val device: String, val secret: String)
