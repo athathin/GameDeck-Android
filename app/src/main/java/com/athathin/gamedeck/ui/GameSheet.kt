@@ -128,6 +128,8 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                 }
             }
 
+            GameShots(game, vm)
+
             shown.leftOff?.let { Text("Left off: $it", color = Deck.Muted, modifier = Modifier.padding(top = 6.dp)) }
             details?.description?.let { Text(it, color = Deck.Muted, modifier = Modifier.padding(top = 12.dp)) }
             Spacer(Modifier.height(24.dp))

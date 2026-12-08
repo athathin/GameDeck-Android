@@ -17,9 +17,10 @@ class ScreenshotStore(context: Context) {
 
     /** The picture, small or screen sized; null when it can't be had now. Never throws. */
     suspend fun fetch(id: String, thumbnail: Boolean, api: GameDeckApi?): File? {
-        val target = File(dir, id.filter { it.isLetterOrDigit() } + if (thumbnail) ".small.jpg" else ".jpg")
-        if (target.length() > 0) return target
         if (api == null) return null
+        // (two PCs can have the same file in the same place, so the same id: the PC is part of the name)
+        val target = File(dir, api.cacheKey + "-" + id.filter { it.isLetterOrDigit() } + if (thumbnail) ".small.jpg" else ".jpg")
+        if (target.length() > 0) return target
 
         return withContext(Dispatchers.IO) {
             gate.withPermit {

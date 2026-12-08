@@ -13,7 +13,8 @@ everywhere.
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
 - See what's playing on the PC right now.
-- **Media**: your PC's screenshots (the PC's Media tab), by game, full screen with pinch to zoom.
+- **Media**: your PC's screenshots (the PC's Media tab) and those of your phone's games, by game, full screen with pinch
+  to zoom. Each game's page shows its own.
 - **Stream with Moonlight / Steam Link**: starts the game on the PC and opens your streaming app (it shows a button for
   the ones installed on the phone; set up the streaming itself as usual).
 - **Long-press the app's icon** for the three PC games you played last: one tap starts one on its PC.
@@ -77,7 +78,8 @@ GameDeck has no account, no ads and no tracking.
   PC can't provide one.
 - **github.com**: to look for updates.
 
-The list of apps on your phone and their usage stay on your phone. Android's cloud backup and phone-to-phone transfer copy
+The list of apps on your phone and their usage stay on your phone, and so do your pictures: if you allow access, GameDeck
+shows the screenshots taken while you played, and sends none anywhere. Android's cloud backup and phone-to-phone transfer copy
 nothing of GameDeck; use its own backup to move your library.
 
 ## Bugs and suggestions

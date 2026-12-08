@@ -1,5 +1,10 @@
 package com.athathin.gamedeck.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,6 +15,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,20 +65,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.athathin.gamedeck.MainViewModel
-import com.athathin.gamedeck.data.Screenshot
+import com.athathin.gamedeck.data.Game
+import com.athathin.gamedeck.data.GameDeckApi
+import com.athathin.gamedeck.data.PhoneScreenshots
+import com.athathin.gamedeck.data.Shot
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The Media tab: the connected PC's screenshots, newest first, as on the PC. Tap one to see it full screen. */
+/**
+ * The Media tab: the connected PC's screenshots (as on the PC) or those of the phone's games, newest first. Tap one to see it
+ * full screen.
+ */
 @Composable
 fun MediaView(vm: MainViewModel) {
-    // loaded when the tab opens, and again after switching PCs
-    LaunchedEffect(vm.pc?.fingerprint) { vm.loadScreenshots() }
+    // loaded when the tab opens, again after switching PCs, and once the phone's games are known
+    LaunchedEffect(vm.pc?.fingerprint, vm.photoAccess, vm.phoneGames) { vm.loadScreenshots() }
 
-    val all = vm.screenshots
+    val onPhone = vm.screenshotsOfPhone || vm.pc == null
+    val all = if (onPhone) vm.phoneShots else vm.screenshots
     val games = remember(all) { all.orEmpty().groupingBy { it.game ?: OTHER }.eachCount() }
     val filter = vm.screenshotGame?.takeIf { it in games }
     val shown = remember(all, filter) { all.orEmpty().filter { filter == null || (it.game ?: OTHER) == filter } }
@@ -75,12 +93,24 @@ fun MediaView(vm: MainViewModel) {
     var menu by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
+        // whose screenshots: only worth asking while a PC is connected
+        vm.pcName?.let { name ->
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!onPhone, { vm.screenshotsOfPhone = false }, { Text(name) })
+                FilterChip(onPhone, { vm.screenshotsOfPhone = true }, { Text("This phone") })
+            }
+        }
+        if (onPhone && !vm.photoAccess) {
+            PhotoAccess(vm, Modifier.fillMaxWidth().padding(24.dp))
+            return@Column
+        }
+
         val message = when {
-            vm.pc == null -> if (vm.savedPcs.isEmpty()) "Pair your PC to see its screenshots." else "Connect to a PC to see its screenshots."
-            vm.screenshotProblem != null -> vm.screenshotProblem
+            !onPhone && vm.screenshotProblem != null -> vm.screenshotProblem
             all == null -> "Looking for screenshots…"
-            all.isEmpty() -> "No screenshots on ${vm.pcName} yet. They are the ones of GameDeck's Media tab on the PC."
-            else -> null
+            all.isNotEmpty() -> null
+            onPhone -> "No screenshots of your phone's games yet. Take one while playing (Volume down + Power) and it shows up here."
+            else -> "No screenshots on ${vm.pcName} yet. They are the ones of GameDeck's Media tab on the PC."
         }
         if (message != null) {
             Text(message, color = Deck.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
@@ -99,12 +129,9 @@ fun MediaView(vm: MainViewModel) {
 
         LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(shown, key = { it.id }) { shot ->
+            items(shown, key = { it.key }) { shot ->
                 Column(Modifier.clickable { viewing = shown.indexOf(shot) }) {
-                    val file = picture(vm, shot, thumbnail = true)
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Deck.Panel)) {
-                        file?.let { AsyncImage(it, shot.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    }
+                    Thumbnail(vm, shot, vm.api, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                     Text(shot.game ?: OTHER, fontSize = 13.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                          modifier = Modifier.padding(top = 5.dp))
                     Text(taken(shot), fontSize = 12.sp, color = Deck.Muted)
@@ -113,34 +140,83 @@ fun MediaView(vm: MainViewModel) {
         }
     }
 
-    viewing?.let { start -> Viewer(vm, shown, start) { viewing = null } }
+    viewing?.let { start -> Viewer(vm, shown, start, vm.api) { viewing = null } }
 }
 
 private const val OTHER = "Other"
 
-/** The picture's file once it is on the phone (null while it is on its way, or can't be had). */
+/** A game's own screenshots, on its page: a row to scroll sideways. */
 @Composable
-private fun picture(vm: MainViewModel, shot: Screenshot, thumbnail: Boolean): File? {
-    val file by produceState<File?>(null, shot.id, thumbnail) { value = vm.screenshotFiles.fetch(shot.id, thumbnail, vm.api) }
+fun GameShots(game: Game, vm: MainViewModel) {
+    if (game.onPhone && !vm.photoAccess) {
+        PhotoAccess(vm, Modifier.fillMaxWidth().padding(top = 14.dp))
+        return
+    }
+    val shots = vm.gameShots?.takeIf { vm.gameShotsOf == game.key }.orEmpty()
+    if (shots.isEmpty()) return
+    val api = vm.apiFor(game)
+    var viewing by remember(shots) { mutableStateOf<Int?>(null) }
+
+    Text("Screenshots", fontSize = 13.sp, color = Deck.Muted, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(shots, key = { _, shot -> shot.key }) { index, shot ->
+            Thumbnail(vm, shot, api, Modifier.width(150.dp).aspectRatio(16f / 9f).clickable { viewing = index })
+        }
+    }
+    viewing?.let { start -> Viewer(vm, shots, start, api) { viewing = null } }
+}
+
+/** Why the phone's screenshots need a permission, and the button that asks for it. */
+@Composable
+private fun PhotoAccess(vm: MainViewModel, modifier: Modifier) {
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.photoAccessAnswered() }
+    val context = LocalContext.current
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("To show the screenshots of your phone's games, GameDeck needs to see your pictures. It only shows the ones " +
+             "taken while you played, and none leave the phone.", color = Deck.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        TextButton(onClick = { ask.launch(PhoneScreenshots.permission) }) { Text("Allow") }
+        // (refused twice, Android no longer asks: it is switched on in App info › Permissions)
+        TextButton(onClick = {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        }) { Text("Open App info") }
+    }
+}
+
+@Composable
+private fun Thumbnail(vm: MainViewModel, shot: Shot, api: GameDeckApi?, modifier: Modifier) {
+    val picture = picture(vm, shot, api, thumbnail = true)
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(Deck.Panel)) {
+        picture?.let { AsyncImage(it, shot.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+/**
+ * What to show: the phone's own picture as it is (the image loader shrinks it), or a PC's once it is on the phone (null while
+ * it is on its way, or can't be had).
+ */
+@Composable
+private fun picture(vm: MainViewModel, shot: Shot, api: GameDeckApi?, thumbnail: Boolean): Any? {
+    val id = shot.pcId ?: return shot.uri
+    val file by produceState<File?>(null, id, thumbnail) { value = vm.screenshotFiles.fetch(id, thumbnail, api) }
     return file
 }
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault())
 
-private fun taken(shot: Screenshot): String =
-    runCatching { dateFormat.format(Instant.parse(shot.takenUtc)) }.getOrDefault("")
+private fun taken(shot: Shot): String =
+    if (shot.takenMillis > 0) dateFormat.format(Instant.ofEpochMilli(shot.takenMillis)) else ""
 
 /** Full screen: swipe for the next one, pinch to look closer. */
 @Composable
-private fun Viewer(vm: MainViewModel, shots: List<Screenshot>, start: Int, onClose: () -> Unit) {
+private fun Viewer(vm: MainViewModel, shots: List<Shot>, start: Int, api: GameDeckApi?, onClose: () -> Unit) {
     val pager = rememberPagerState(start) { shots.size }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { shots[it].id }) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { shots[it].key }) { page ->
                 Zoomable(current = page == pager.settledPage) {
-                    val full = picture(vm, shots[page], thumbnail = false)
+                    val full = picture(vm, shots[page], api, thumbnail = false)
                     // (the small one, already here, until the big one arrives)
-                    val shown = full ?: picture(vm, shots[page], thumbnail = true)
+                    val shown = full ?: picture(vm, shots[page], api, thumbnail = true)
                     shown?.let { AsyncImage(it, shots[page].game, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
                     if (full == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
                 }

@@ -57,6 +57,9 @@ class GameDeckApi(
     fun coverLookupUrl(name: String, packageName: String) =
         "https://${hosts.first()}:${pc.port}/api/cover-lookup?name=${java.net.URLEncoder.encode(name, "UTF-8")}&package=$packageName"
 
+    /** Tells this PC's files apart from another's in a cache. */
+    val cacheKey: String get() = Integer.toHexString(pc.fingerprint.hashCode())
+
     /** The address of one of the PC's screenshots, small for the grid or screen sized. */
     fun screenshotUrl(id: String, thumbnail: Boolean) =
         "https://${hosts.first()}:${pc.port}/api/screenshots/$id" + if (thumbnail) "/thumb" else ""

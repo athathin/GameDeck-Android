@@ -28,6 +28,8 @@ import com.athathin.gamedeck.data.PcStore
 import com.athathin.gamedeck.data.WakeOnLan
 import com.athathin.gamedeck.data.PhoneApp
 import com.athathin.gamedeck.data.PhoneLibrary
+import com.athathin.gamedeck.data.PhoneScreenshots
+import com.athathin.gamedeck.data.Shot
 import com.athathin.gamedeck.data.Release
 import com.athathin.gamedeck.data.SyncSession
 import com.athathin.gamedeck.data.Updater
@@ -190,9 +192,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var pcStats: Stats? = null
 
-    // the Media tab: the connected PC's screenshots (null: not loaded yet)
+    // the Media tab: the connected PC's screenshots and the phone games' (null: not loaded yet)
     val screenshotFiles = ScreenshotStore(app)
-    var screenshots by mutableStateOf<List<Screenshot>?>(null)
+    var screenshots by mutableStateOf<List<Shot>?>(null)
+        private set
+    var phoneShots by mutableStateOf<List<Shot>?>(null)
+        private set
+    /** The Media tab shows the phone's (without a connected PC it always does). */
+    var screenshotsOfPhone by mutableStateOf(false)
+    /** Whether GameDeck may see the phone's pictures. */
+    var photoAccess by mutableStateOf(PhoneScreenshots.hasAccess(app))
+        private set
+
+    /** A game's own screenshots, for its page ([gameShotsOf]: which game's they are). */
+    var gameShots by mutableStateOf<List<Shot>?>(null)
+        private set
+    var gameShotsOf by mutableStateOf<String?>(null)
         private set
     var screenshotProblem by mutableStateOf<String?>(null)
         private set
@@ -201,13 +216,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var screenshotJob: Job? = null
 
     fun loadScreenshots() {
+        viewModelScope.launch { phoneShots = findPhoneShots() }
         screenshotJob?.cancel()
         screenshotProblem = null
         val api = api ?: run { screenshots = null; return }
         val name = pcName ?: "the PC"
         screenshotJob = viewModelScope.launch {
             try {
-                screenshots = api.screenshots()
+                screenshots = api.screenshots().map(::shotOf)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: NotPairedException) {
@@ -217,6 +233,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 screenshotProblem = "Can't reach $name."
             }
+        }
+    }
+
+    private fun shotOf(s: Screenshot) = Shot(s.id, s.game,
+        runCatching { Instant.parse(s.takenUtc).toEpochMilli() }.getOrDefault(0), pcId = s.id)
+
+    private suspend fun findPhoneShots(): List<Shot> {
+        val names = phoneGames.mapNotNull { g -> g.packageName?.let { it to g.name } }.toMap()
+        return withContext(Dispatchers.IO) {
+            runCatching { PhoneScreenshots.find(getApplication(), phone.sessions(), names) }.getOrDefault(emptyList())
+        }
+    }
+
+    /** The answer to the request for the pictures. */
+    fun photoAccessAnswered() {
+        photoAccess = PhoneScreenshots.hasAccess(getApplication())
+        openGame?.let(::loadGameShots)
+    }
+
+    /** The screenshots on a game's page: the phone's own, or the ones its PC has under the game's name. */
+    private fun loadGameShots(game: Game) {
+        if (gameShotsOf != game.key) gameShots = null
+        gameShotsOf = game.key
+        viewModelScope.launch {
+            val found = if (game.onPhone) findPhoneShots().filter { it.packageName == game.packageName }
+                        else runCatching { apiFor(game)?.screenshots() }.getOrNull().orEmpty()   // (off or older: none)
+                            .filter { it.game.equals(game.name, ignoreCase = true) }.map(::shotOf)
+            if (gameShotsOf == game.key) gameShots = found
         }
     }
 
@@ -500,6 +544,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         refreshPhone()
         resumeUpdate()
+        photoAccess = PhoneScreenshots.hasAccess(getApplication())   // (switched in App info)
         streamApps = StreamApp.installed(getApplication())   // (one may just have been installed or removed)
     }
 
@@ -938,6 +983,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         openGame = game
         details = null
         launchMessage = null
+        loadGameShots(game)
 
         if (game.onPhone) {
             viewModelScope.launch { details = withContext(Dispatchers.IO) { phoneDetails(game) } }
