@@ -70,6 +70,18 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- the home screen widget: continue the last PC game, and this week's play time -->
+        <receiver
+            android:name=".PlayWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/play_widget_info" />
+        </receiver>
+
         <!-- Android's installer reports back here while an update is installed (Updater) -->
         <receiver android:name=".data.InstallResult" android:exported="false" />
 

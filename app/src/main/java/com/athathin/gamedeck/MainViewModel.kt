@@ -38,6 +38,7 @@ import com.athathin.gamedeck.data.Shortcuts
 import com.athathin.gamedeck.data.Stats
 import com.athathin.gamedeck.data.StreamApp
 import com.athathin.gamedeck.data.UnreachableException
+import com.athathin.gamedeck.data.WeekPlayed
 import com.athathin.gamedeck.data.formatPlaytime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -608,7 +609,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tagged = games.map { it.copy(pc = saved.fingerprint) }
         pcLibraries = pcLibraries + (saved.fingerprint to tagged)
         awayPcs = awayPcs - saved.fingerprint
-        viewModelScope.launch(Dispatchers.IO) { libraryCache.save(saved.fingerprint, tagged) }
+        viewModelScope.launch(Dispatchers.IO) {
+            libraryCache.save(saved.fingerprint, tagged)
+            PlayWidget.draw(getApplication())   // (it reads the library just saved)
+        }
         if (wakeAsked.add(saved.fingerprint)) learnWake(saved)
         publishShortcuts()
     }
@@ -628,7 +632,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val where = if (saved != null && savedPcs.size > 1) " · ${label(saved)}" else ""
                 Shortcuts.Entry(game, game.name + where, cover)
             }
-            withContext(Dispatchers.IO) { Shortcuts.publish(getApplication(), entries) }
+            withContext(Dispatchers.IO) {
+                Shortcuts.publish(getApplication(), entries)
+                PlayWidget.draw(getApplication())   // (a cover just fetched, a PC renamed or removed)
+            }
         }
     }
 
@@ -829,6 +836,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val phoneDays = withContext(Dispatchers.IO) { runCatching { phone.secondsPerDay(phoneGames.mapNotNull { it.packageName }.toSet()) }.getOrDefault(emptyMap()) }
             stats = CombinedStats.build(pcStats, phoneGames, phoneDays)
+            withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                // (no PC paired: none of its time; one that doesn't answer: its last known time stays)
+                WeekPlayed.save(app, WeekPlayed.ofDays(phoneDays, java.time.LocalDate.now()),
+                                if (savedPcs.isEmpty()) 0 else pcStats?.thisWeekSeconds)
+                PlayWidget.draw(app)
+            }
         }
     }
 

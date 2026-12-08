@@ -31,6 +31,9 @@ everywhere.
 - Playtime on your phone, your PC and your other linked PCs together: this week, all time, streaks, your most played games,
   the last 14 days, and a weekly recap.
 
+**Home screen widget**
+- The PC game you played last, with **Play** to continue it on its PC, and this week's playtime (phone and PC).
+
 **Big Picture**
 - A full-screen mode for a controller (Xbox, PlayStation and others), like GameDeck's Big Picture on the PC. It opens with
   the controller's Home button.

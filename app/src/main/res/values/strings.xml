@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- under the widget in Android's widget list -->
+    <string name="widget_description">Continue your last PC game, and this week\'s playtime</string>
+</resources>
