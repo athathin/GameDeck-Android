@@ -38,7 +38,7 @@ import com.athathin.gamedeck.data.Shortcuts
 import com.athathin.gamedeck.data.Stats
 import com.athathin.gamedeck.data.StreamApp
 import com.athathin.gamedeck.data.UnreachableException
-import com.athathin.gamedeck.data.WeekPlayed
+import com.athathin.gamedeck.data.WidgetData
 import com.athathin.gamedeck.data.formatPlaytime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -611,7 +611,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         awayPcs = awayPcs - saved.fingerprint
         viewModelScope.launch(Dispatchers.IO) {
             libraryCache.save(saved.fingerprint, tagged)
-            PlayWidget.draw(getApplication())   // (it reads the library just saved)
+            Widgets.draw(getApplication())   // (they read the library just saved)
         }
         if (wakeAsked.add(saved.fingerprint)) learnWake(saved)
         publishShortcuts()
@@ -634,7 +634,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(Dispatchers.IO) {
                 Shortcuts.publish(getApplication(), entries)
-                PlayWidget.draw(getApplication())   // (a cover just fetched, a PC renamed or removed)
+                Widgets.draw(getApplication())   // (a cover just fetched, a PC renamed or removed)
             }
         }
     }
@@ -838,10 +838,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             stats = CombinedStats.build(pcStats, phoneGames, phoneDays)
             withContext(Dispatchers.IO) {
                 val app = getApplication<Application>()
-                // (no PC paired: none of its time; one that doesn't answer: its last known time stays)
-                WeekPlayed.save(app, WeekPlayed.ofDays(phoneDays, java.time.LocalDate.now()),
-                                if (savedPcs.isEmpty()) 0 else pcStats?.thisWeekSeconds)
-                PlayWidget.draw(app)
+                // (a PC that doesn't answer: what it said last stays)
+                WidgetData.save(app, phoneDays, pcStats, noPc = savedPcs.isEmpty())
+                Widgets.draw(app)
             }
         }
     }

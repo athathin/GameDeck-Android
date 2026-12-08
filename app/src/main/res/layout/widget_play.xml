@@ -21,7 +21,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Continue playing"
+            android:text="Continue"
             android:textColor="#FFF2F2F7"
             android:textSize="13sp"
             android:textStyle="bold" />

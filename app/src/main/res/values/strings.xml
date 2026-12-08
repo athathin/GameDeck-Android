@@ -2,4 +2,5 @@
 <resources>
     <!-- under the widget in Android's widget list -->
     <string name="widget_description">Continue your last PC game, and this week\'s playtime</string>
+    <string name="stats_widget_description">This week\'s playtime, your streak and the last 7 days</string>
 </resources>

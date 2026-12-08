@@ -16,21 +16,14 @@ import android.graphics.Shader
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.CoverStore
 import com.athathin.gamedeck.data.Game
-import com.athathin.gamedeck.data.GameDeckApi
 import com.athathin.gamedeck.data.PcLibraryCache
 import com.athathin.gamedeck.data.PcStore
-import com.athathin.gamedeck.data.PhoneLibrary
 import com.athathin.gamedeck.data.SavedPc
 import com.athathin.gamedeck.data.Shortcuts
-import com.athathin.gamedeck.data.WeekPlayed
+import com.athathin.gamedeck.data.WidgetData
 import com.athathin.gamedeck.data.formatPlaytime
 import com.athathin.gamedeck.data.pcLabels
 import java.io.File
@@ -42,11 +35,7 @@ import java.time.LocalDate
  */
 class PlayWidget : AppWidgetProvider() {
     /** Added, or Android's half-hourly turn: drawn at once, then once more with what the PCs say now. */
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        draw(context)
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork("widget", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<WidgetWorker>().build())
-    }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.refresh(context)
 
     /** Resized: more or fewer games fit. */
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = draw(context)
@@ -64,7 +53,7 @@ class PlayWidget : AppWidgetProvider() {
             val pcs = PcStore(context).all()
             val cache = PcLibraryCache(context)
             val games = Shortcuts.recent(pcs.flatMap { cache.load(it.fingerprint) }, MOST)
-            val week = WeekPlayed.load(context).seconds(LocalDate.now())
+            val week = WidgetData.load(context).stats(LocalDate.now()).thisWeekSeconds
             for (id in ids) {
                 val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
                 manager.updateAppWidget(id, views(context, pcs, games.take(rows(height)), week))
@@ -77,8 +66,7 @@ class PlayWidget : AppWidgetProvider() {
         private fun views(context: Context, pcs: List<SavedPc>, games: List<Game>, week: Long): RemoteViews {
             val labels = pcLabels(pcs)
             val views = RemoteViews(context.packageName, R.layout.widget_play)
-            views.setTextViewText(R.id.widget_caption,
-                if (games.isEmpty()) "GameDeck" else if (pcs.size == 1) "Continue on ${labels.values.first()}" else "Continue playing")
+            views.setTextViewText(R.id.widget_caption, if (games.isEmpty()) "GameDeck" else "Continue")
             views.setTextViewText(R.id.widget_week, if (week > 0) "This week: ${formatPlaytime(week)}" else "No play this week")
             views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0,
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
@@ -125,35 +113,5 @@ class PlayWidget : AppWidgetProvider() {
         private const val WIDTH = 100
         private const val HEIGHT = 150
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    }
-}
-
-/** While the app is closed: asks the PCs that answer for their games and this week, reads the phone's play, and redraws. */
-class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val context = applicationContext
-        val store = PcStore(context)
-        val cache = PcLibraryCache(context)
-        val covers = CoverStore(context)
-        var pcWeek: Long? = null
-
-        for (pc in store.all()) {
-            val api = GameDeckApi(pc)
-            val games = runCatching { api.library() }.getOrNull()?.map { it.copy(pc = pc.fingerprint) } ?: continue
-            cache.save(pc.fingerprint, games)
-            Shortcuts.recent(games, PlayWidget.MOST).forEach { covers.fetch(it, api) }
-            if (pc.fingerprint == store.active()?.fingerprint) pcWeek = runCatching { api.stats().thisWeekSeconds }.getOrNull()
-        }
-
-        val phoneWeek = runCatching {
-            val phone = PhoneLibrary(context)
-            val games = phone.launchableApps().filter { it.isGame }.map { it.packageName }.toSet()
-            if (phone.hasUsageAccess()) phone.sync(games)
-            WeekPlayed.ofDays(phone.secondsPerDay(games), LocalDate.now())
-        }.getOrNull()
-
-        WeekPlayed.save(context, phoneWeek, pcWeek)
-        PlayWidget.draw(context)
-        return Result.success()
     }
 }

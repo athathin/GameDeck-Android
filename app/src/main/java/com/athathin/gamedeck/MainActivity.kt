@@ -55,6 +55,11 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    companion object {
+        /** The stats widget was tapped: open on the Stats tab. */
+        const val SHOW_STATS = "showStats"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -74,6 +79,7 @@ class MainActivity : ComponentActivity() {
 
         // opened with a controller already connected (once per start, so leaving Big Picture sticks)
         if (savedInstanceState == null && AppSettings.bpOnController && Controllers.connected(this).isNotEmpty()) vm.openBigPicture()
+        if (savedInstanceState == null) showAsked(intent)
 
         setContent {
             GameDeckTheme {
@@ -225,6 +231,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleLink(intent)
+        showAsked(intent)
+    }
+
+    private fun showAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(SHOW_STATS, false) != true) return
+        vm.closeBigPicture()
+        vm.close()
+        vm.showTab(Tab.Stats)
     }
 
     /** Opened from a pairing link (gamedeck://pair?...), e.g. a QR code read by the phone's camera app. */
