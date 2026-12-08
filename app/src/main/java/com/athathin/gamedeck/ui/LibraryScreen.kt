@@ -132,7 +132,8 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
         }
 
         // tabs
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (tab in Tab.entries) {
                 if (tab == Tab.Settings) Chip("", vm.tab == tab, icon = Icons.Filled.Settings, description = "Settings") { vm.showTab(tab) }
                 else Chip(tab.name, vm.tab == tab) { vm.showTab(tab) }
@@ -143,6 +144,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
 
         when (vm.tab) {
             Tab.Stats -> { StatsView(vm); return@Column }
+            Tab.Media -> { MediaView(vm); return@Column }
             Tab.Settings -> { SettingsView(vm, onChooseGames, onBigPicture); return@Column }
             else -> {}
         }

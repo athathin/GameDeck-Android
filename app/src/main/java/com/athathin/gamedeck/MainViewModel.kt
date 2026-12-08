@@ -32,6 +32,8 @@ import com.athathin.gamedeck.data.Release
 import com.athathin.gamedeck.data.SyncSession
 import com.athathin.gamedeck.data.Updater
 import com.athathin.gamedeck.data.SavedPc
+import com.athathin.gamedeck.data.Screenshot
+import com.athathin.gamedeck.data.ScreenshotStore
 import com.athathin.gamedeck.data.pcLabels
 import com.athathin.gamedeck.data.SessionLine
 import com.athathin.gamedeck.data.Shortcuts
@@ -50,7 +52,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class Tab { Library, Recent, Stats, Settings }
+enum class Tab { Library, Recent, Stats, Media, Settings }
 
 /** How far the self-update got. [text] is the line Settings shows. */
 sealed interface UpdateState {
@@ -187,6 +189,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var nowPlaying by mutableStateOf(NowPlaying())
         private set
     private var pcStats: Stats? = null
+
+    // the Media tab: the connected PC's screenshots (null: not loaded yet)
+    val screenshotFiles = ScreenshotStore(app)
+    var screenshots by mutableStateOf<List<Screenshot>?>(null)
+        private set
+    var screenshotProblem by mutableStateOf<String?>(null)
+        private set
+    /** The game the Media tab is narrowed to (null: all). */
+    var screenshotGame by mutableStateOf<String?>(null)
+    private var screenshotJob: Job? = null
+
+    fun loadScreenshots() {
+        screenshotJob?.cancel()
+        screenshotProblem = null
+        val api = api ?: run { screenshots = null; return }
+        val name = pcName ?: "the PC"
+        screenshotJob = viewModelScope.launch {
+            try {
+                screenshots = api.screenshots()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: NotPairedException) {
+                handle(e)
+            } catch (e: PcException) {
+                screenshotProblem = if (e.message == "Not found.") "Update GameDeck on $name to see its screenshots here." else e.message
+            } catch (e: Exception) {
+                screenshotProblem = "Can't reach $name."
+            }
+        }
+    }
 
     // a game's page
     var openGame by mutableStateOf<Game?>(null)
@@ -401,6 +433,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         savedPcs = store.all()
         problem = null
         nowPlaying = NowPlaying()
+        screenshots = null   // (the other PC's)
         refresh()
     }
 
@@ -447,6 +480,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pcStats = null
         problem = null
         nowPlaying = NowPlaying()
+        screenshotJob?.cancel()
+        screenshots = null
         if (where == Where.Pc) where = Where.All   // (no PC's games left to show)
         if (openGame?.onPhone == false) close()
         buildStats()
@@ -472,6 +507,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshPhone()
         refreshPc()
         refreshOtherPcs()
+        if (tab == Tab.Media) loadScreenshots()
     }
 
     private fun refreshPhone() {

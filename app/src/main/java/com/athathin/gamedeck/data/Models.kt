@@ -82,6 +82,13 @@ data class GameDetails(
 @Serializable
 data class NowPlaying(val playing: Boolean = false, val id: String? = null, val name: String? = null, val sinceUtc: String? = null)
 
+/** One picture of the PC's Media tab: its id there, the game it is of (null: none) and when it was taken. */
+@Serializable
+data class Screenshot(val id: String, val game: String? = null, val takenUtc: String = "")
+
+@Serializable
+data class Screenshots(val shots: List<Screenshot> = emptyList())
+
 @Serializable
 data class DaySeconds(val date: String, val seconds: Long)
 

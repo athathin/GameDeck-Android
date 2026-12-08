@@ -13,6 +13,7 @@ everywhere.
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
 - See what's playing on the PC right now.
+- **Media**: your PC's screenshots (the PC's Media tab), by game, full screen with pinch to zoom.
 - **Stream with Moonlight / Steam Link**: starts the game on the PC and opens your streaming app (it shows a button for
   the ones installed on the phone; set up the streaming itself as usual).
 - **Long-press the app's icon** for the three PC games you played last: one tap starts one on its PC.

@@ -57,6 +57,10 @@ class GameDeckApi(
     fun coverLookupUrl(name: String, packageName: String) =
         "https://${hosts.first()}:${pc.port}/api/cover-lookup?name=${java.net.URLEncoder.encode(name, "UTF-8")}&package=$packageName"
 
+    /** The address of one of the PC's screenshots, small for the grid or screen sized. */
+    fun screenshotUrl(id: String, thumbnail: Boolean) =
+        "https://${hosts.first()}:${pc.port}/api/screenshots/$id" + if (thumbnail) "/thumb" else ""
+
     /**
      * A picture from the PC (a cover), or null when it has none. Throws when the PC can't be reached (so that isn't taken for
      * "no cover"). Blocking: call off the main thread.
@@ -67,6 +71,9 @@ class GameDeckApi(
         }
 
     suspend fun library(): List<Game> = get<Library>("/api/library").games
+
+    /** The pictures of the PC's Media tab, newest first (a GameDeck without this answers "Not found"). */
+    suspend fun screenshots(): List<Screenshot> = get<Screenshots>("/api/screenshots").shots
     suspend fun game(id: String): GameDetails = get("/api/games/$id")
     suspend fun nowPlaying(): NowPlaying = get("/api/now-playing")
 
