@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -456,6 +458,7 @@ private fun HintRow(state: BigPictureState, modifier: Modifier = Modifier, hints
 
 // ---------- a game's page ----------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsPage(state: BigPictureState) {
     val vm = state.vm
@@ -479,7 +482,8 @@ private fun DetailsPage(state: BigPictureState) {
                 Text(game.name, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text, modifier = Modifier.padding(top = 12.dp))
                 Text(subtitle(state, game), fontSize = 15.sp, color = Deck.Muted, modifier = Modifier.padding(top = 4.dp))
 
-                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // (Now Playing is the connected PC's: the same game on another PC isn't the one playing)
                     val resume = !game.onPhone && vm.nowPlaying.playing && vm.nowPlaying.id == game.id && game.pc == vm.pc?.fingerprint
                     val itsPc = vm.pcOf(game)
@@ -491,12 +495,17 @@ private fun DetailsPage(state: BigPictureState) {
                         vm.canTurnOn(itsPc) ->"Turn on $pcLabel and play"
                         else -> "Play on $pcLabel"
                     }
-                    PageButton(label, selected = state.detailsOnPlay, pressed = state.pressingPlay, icon = Icons.Filled.PlayArrow) {
-                        if (!state.wake()) { NavSounds.play(NavSound.Select); state.playOpenGame() }
+                    val buttons = listOf(label) + state.detailsStreams.map { "Stream with ${it.label}" }
+                    buttons.forEachIndexed { i, text ->
+                        val chosen = state.detailsOnPlay && state.detailsButton == i
+                        PageButton(text, selected = chosen, pressed = chosen && state.pressingPlay,
+                                   icon = if (i == 0) Icons.Filled.PlayArrow else null) {
+                            if (!state.wake()) { NavSounds.play(NavSound.Select); state.playOpenGame(i) }
+                        }
                     }
-                    (vm.wakeMessage?.takeIf { !game.onPhone } ?: vm.launchMessage)?.let {
-                        Text(it, color = Deck.Muted, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
-                    }
+                }
+                (vm.wakeMessage?.takeIf { !game.onPhone } ?: vm.launchMessage)?.let {
+                    Text(it, color = Deck.Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
                 }
 
                 game.leftOff?.takeIf { it.isNotBlank() }?.let {
@@ -535,7 +544,7 @@ private fun DetailsPage(state: BigPictureState) {
             }
         }
         HintRow(state, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), listOf(
-            Triple(l.confirm, if (state.detailsOnPlay) "Play" else "Library", Pad.Confirm),
+            Triple(l.confirm, if (!state.detailsOnPlay) "Library" else if (state.detailsButton > 0) "Stream" else "Play", Pad.Confirm),
             Triple("${l.leftTrigger} / ${l.rightTrigger}", "Scroll", null),
             Triple(l.back, "Back", Pad.Back),
         ))

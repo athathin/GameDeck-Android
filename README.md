@@ -13,6 +13,8 @@ everywhere.
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
 - See what's playing on the PC right now.
+- **Stream with Moonlight / Steam Link**: starts the game on the PC and opens your streaming app (it shows a button for
+  the ones installed on the phone; set up the streaming itself as usual).
 - **Long-press the app's icon** for the three PC games you played last: one tap starts one on its PC.
 - **Several PCs**: pair with each of them. **All** shows every PC's games together (each says which PC it is on); the chips
   above the library (All · each PC · Phone), or Big Picture's filters, show one. Two PCs with the same name? Rename them on

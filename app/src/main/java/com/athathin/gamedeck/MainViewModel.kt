@@ -36,6 +36,7 @@ import com.athathin.gamedeck.data.pcLabels
 import com.athathin.gamedeck.data.SessionLine
 import com.athathin.gamedeck.data.Shortcuts
 import com.athathin.gamedeck.data.Stats
+import com.athathin.gamedeck.data.StreamApp
 import com.athathin.gamedeck.data.UnreachableException
 import com.athathin.gamedeck.data.formatPlaytime
 import kotlinx.coroutines.Dispatchers
@@ -194,6 +195,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var launchMessage by mutableStateOf<String?>(null)
         private set
     var launching by mutableStateOf(false)
+        private set
+
+    /** The streaming apps installed on this phone: a PC game's page offers "Stream with …" for each. */
+    var streamApps by mutableStateOf(StreamApp.installed(app))
         private set
 
     private var polling: Job? = null
@@ -459,6 +464,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         refreshPhone()
         resumeUpdate()
+        streamApps = StreamApp.installed(getApplication())   // (one may just have been installed or removed)
     }
 
     fun refresh() {
@@ -921,7 +927,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         details = null
     }
 
-    fun play(game: Game) {
+    /** Starts a game, on the phone or on its PC. [stream]: a PC game's picture too, in that app once the game started. */
+    fun play(game: Game, stream: StreamApp? = null) {
         if (game.onPhone) {
             val pkg = game.packageName!!
             if (!phone.launch(pkg)) {
@@ -944,7 +951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // its PC is off (it didn't answer last time): turn it on first, then start the game
         if (canTurnOn(saved)) {
             launchMessage = null
-            wake(saved) { play(game) }
+            wake(saved) { play(game, stream) }
             return
         }
 
@@ -955,8 +962,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (pc?.fingerprint != saved.fingerprint) connectTo(saved)
         val api = apiOf(saved)
         viewModelScope.launch {
+            var running = false
             launchMessage = try {
-                when (api.launch(game.id)) {
+                when (api.launch(game.id).also { running = it == "started" || it == "running" }) {
                     "started" -> "Started on $name. Have fun!"
                     "running" -> "It's already running on $name."
                     "busy" -> "Another game is running on $name."
@@ -972,6 +980,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 launching = false
             }
+            if (running && stream != null && !stream.open(getApplication()))
+                launchMessage = "Started on $name, but ${stream.label} couldn't be opened."
             delay(4_000)
             runCatching { nowPlaying = api.nowPlaying() }
             runCatching { loaded(saved, api.library()) }   // (just played: the icon's shortcuts follow)

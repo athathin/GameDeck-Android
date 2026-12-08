@@ -416,9 +416,15 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     var detailsGame by mutableStateOf<Game?>(null)
         private set
-    /** The selected button on a game's page: Play (true), or "← Library". */
+    /** The selected button on a game's page: one of the row under the name (true), or "← Library". */
     var detailsOnPlay by mutableStateOf(true)
         private set
+    /** Which one of that row: Play (0), or "Stream with …" (1 and up). */
+    var detailsButton by mutableIntStateOf(0)
+        private set
+
+    /** The streaming apps offered on the open game's page (a PC game's only). */
+    val detailsStreams get() = if (detailsGame?.onPhone == false) vm.streamApps else emptyList()
     var pressingPlay by mutableStateOf(false)
         private set
 
@@ -426,6 +432,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
         val game = games().getOrNull(selectedIndex(games())) ?: return
         detailsGame = game
         detailsOnPlay = true
+        detailsButton = 0
         vm.open(game)
         scope.launch { detailsScroll.scrollTo(0) }
         overlay = Overlay.Details
@@ -433,7 +440,9 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
 
     private fun handleDetails(button: Pad) {
         when (button) {
-            Pad.Confirm -> if (detailsOnPlay) playOpenGame() else closeOverlay()
+            Pad.Confirm -> if (detailsOnPlay) playOpenGame(detailsButton) else closeOverlay()
+            Pad.Left, Pad.Right -> if (detailsOnPlay)
+                detailsButton = (detailsButton + if (button == Pad.Left) -1 else 1).coerceIn(0, detailsStreams.size)
             Pad.Up -> if (detailsScroll.value > 0 && !detailsOnPlay) scrollBy(detailsScroll, -1) else selectDetailsButton(false)
             Pad.Down -> if (!detailsOnPlay) detailsOnPlay = true else scrollBy(detailsScroll, 1)
             Pad.LeftTrigger, Pad.RightTrigger -> scrollPage(detailsScroll, if (button == Pad.LeftTrigger) -1 else 1)
@@ -450,9 +459,11 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
     }
 
     /** Shows Play pressed for a moment, plays the launch chord, then starts the game (on the phone, or on the PC). */
-    fun playOpenGame() {
+    fun playOpenGame(chosen: Int = 0) {
         val game = detailsGame ?: return
         if (pressingPlay) return
+        detailsButton = chosen.coerceIn(0, detailsStreams.size)
+        val stream = detailsStreams.getOrNull(detailsButton - 1)
         pressingPlay = true
         detailsOnPlay = true
         scope.launch {
@@ -466,7 +477,7 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
                 vm.play(game)
                 if (vm.launchMessage != null) { overlay = Overlay.Details; vm.open(game) }   // (it couldn't be opened: say so on its page)
             } else {
-                vm.play(game)   // (on the PC: the page stays, with the answer)
+                vm.play(game, stream)   // (on the PC: the page stays, with the answer)
             }
         }
     }

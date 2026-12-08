@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -81,6 +82,12 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                     vm.canTurnOn(itsPc) ->"Turn on $pcLabel and play"
                     else -> "Play on $pcLabel"
                 }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (!shown.onPhone) for (app in vm.streamApps) {
+                OutlinedButton(onClick = { vm.play(shown, app) }, enabled = !vm.launching && vm.waking == null,
+                               shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) {
+                    Text("Stream with ${app.label}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             (vm.wakeMessage?.takeIf { !shown.onPhone } ?: vm.launchMessage)?.let {
                 Text(it, color = Deck.Muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
