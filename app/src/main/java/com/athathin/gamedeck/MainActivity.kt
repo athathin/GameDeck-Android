@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                             PairScreen(busy = vm.pairing, error = vm.pairError, onScan = ::scan, onPaste = vm::pairWith,
                                        onCancel = vm::cancelPairing)
                         }
-                        choosing -> {
+                        choosing && vm.openGame == null -> {
                             BackHandler { choosing = false }
                             ChooseGamesScreen(vm, onBack = { choosing = false })
                         }
@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()   // back from a game, or from Android's usage access screen
+        PlayShortcutActivity.take()?.let { (pc, game) -> vm.playShortcut(pc, game) }
         if (vm.bigPictureOpen) { vm.bigPicture.wake(); vm.bigPicture.refreshControllers() }   // (back in front: no screen saver, the idle time starts again)
     }
 

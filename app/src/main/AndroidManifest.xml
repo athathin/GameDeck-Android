@@ -62,6 +62,14 @@
             </intent-filter>
         </activity>
 
+        <!-- the app icon's long-press shortcuts (a PC game, started on its PC) -->
+        <activity
+            android:name=".PlayShortcutActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Android's installer reports back here while an update is installed (Updater) -->
         <receiver android:name=".data.InstallResult" android:exported="false" />
 

@@ -34,6 +34,7 @@ import com.athathin.gamedeck.data.Updater
 import com.athathin.gamedeck.data.SavedPc
 import com.athathin.gamedeck.data.pcLabels
 import com.athathin.gamedeck.data.SessionLine
+import com.athathin.gamedeck.data.Shortcuts
 import com.athathin.gamedeck.data.Stats
 import com.athathin.gamedeck.data.UnreachableException
 import com.athathin.gamedeck.data.formatPlaytime
@@ -130,6 +131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.rename(saved.fingerprint, nickname)
         savedPcs = store.all()
         if (pc?.fingerprint == saved.fingerprint) pc = store.active()
+        publishShortcuts()
     }
 
     /** The library's "where" chip of a PC: its games, connecting to it first when another one (or none) is connected. */
@@ -247,6 +249,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // (the phone's games are read by onResume, which runs right after the start too)
         refreshPc()
         refreshOtherPcs()
+        publishShortcuts()
     }
 
     // ---------- updating GameDeck itself (the GameDeck edition only) ----------
@@ -427,6 +430,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pcLibraries = pcLibraries - fingerprint
         awayPcs = awayPcs - fingerprint
         savedPcs = store.all()
+        publishShortcuts()
     }
 
     private fun dropPc() {
@@ -600,6 +604,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         awayPcs = awayPcs - saved.fingerprint
         viewModelScope.launch(Dispatchers.IO) { libraryCache.save(saved.fingerprint, tagged) }
         if (wakeAsked.add(saved.fingerprint)) learnWake(saved)
+        publishShortcuts()
+    }
+
+    // ---------- the app icon's shortcuts ----------
+
+    private var shortcutsJob: Job? = null
+
+    /** The long-press menu of the app's icon: the PC games played last, with their covers. */
+    private fun publishShortcuts() {
+        shortcutsJob?.cancel()
+        shortcutsJob = viewModelScope.launch {
+            val entries = Shortcuts.recent(allPcGames).map { game ->
+                val saved = pcOf(game)
+                val cover = covers.cached(game)
+                    ?: saved?.takeIf { it.fingerprint !in awayPcs }?.let { covers.fetch(game, apiOf(it)) }
+                val where = if (saved != null && savedPcs.size > 1) " · ${label(saved)}" else ""
+                Shortcuts.Entry(game, game.name + where, cover)
+            }
+            withContext(Dispatchers.IO) { Shortcuts.publish(getApplication(), entries) }
+        }
+    }
+
+    /** A shortcut was tapped: its game's page opens and the game starts on its PC (turned on first when it is off). */
+    fun playShortcut(fingerprint: String, id: String) {
+        closeBigPicture()
+        cancelPairing()
+        val saved = savedPcs.firstOrNull { it.fingerprint == fingerprint }
+        val game = pcLibraries[fingerprint]?.firstOrNull { it.id == id }
+        if (saved == null || game == null) {
+            showNotice("That game isn't in your library any more.")
+            return
+        }
+        open(game)
+        launchMessage = "Starting on ${label(saved)}…"
+        viewModelScope.launch {
+            // (just opened, the app doesn't know yet whether the PC is on)
+            if (canWake(saved) && runCatching { apiOf(saved).nowPlaying() }.exceptionOrNull() is UnreachableException)
+                awayPcs = awayPcs + fingerprint
+            play(game)
+        }
     }
 
     private fun learnWake(saved: SavedPc) {
@@ -930,6 +974,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             delay(4_000)
             runCatching { nowPlaying = api.nowPlaying() }
+            runCatching { loaded(saved, api.library()) }   // (just played: the icon's shortcuts follow)
         }
     }
 }
