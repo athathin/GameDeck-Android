@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -76,12 +75,13 @@ class PlayWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_empty, if (pcs.isEmpty()) "Pair your PC" else "No PC game played yet")
 
             views.removeAllViews(R.id.widget_rows)
+            val covers = CoverStore(context)
             games.forEachIndexed { index, game ->
                 val row = RemoteViews(context.packageName, R.layout.widget_row)
                 row.setTextViewText(R.id.row_name, game.name)
                 val playtime = formatPlaytime(game.playtimeSeconds)
                 row.setTextViewText(R.id.row_detail, if (pcs.size > 1) "${labels[game.pc]} · $playtime" else playtime)
-                val cover = CoverStore(context).cached(game)?.let(::rounded)
+                val cover = covers.cached(game)?.let(::rounded)
                 if (cover != null) row.setImageViewBitmap(R.id.row_cover, cover)
                 row.setInt(R.id.row_play_circle, "setColorFilter", AppSettings.accent.toInt())
                 row.setOnClickPendingIntent(R.id.row_play, PendingIntent.getActivity(context, index + 1,
@@ -96,7 +96,7 @@ class PlayWidget : AppWidgetProvider() {
 
         /** The cover cut to 2:3 with round corners, small (a widget's pictures travel to the home screen app). */
         private fun rounded(file: File): Bitmap? {
-            val cover = BitmapFactory.decodeFile(file.path) ?: return null
+            val cover = CoverStore.decodeSmall(file, WIDTH) ?: return null
             val result = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
             val scale = maxOf(WIDTH.toFloat() / cover.width, HEIGHT.toFloat() / cover.height)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

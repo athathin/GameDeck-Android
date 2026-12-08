@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,8 +80,9 @@ import java.util.Locale
  */
 @Composable
 fun MediaView(vm: MainViewModel) {
-    // loaded when the tab opens, again after switching PCs, and once the phone's games are known
-    LaunchedEffect(vm.pc?.fingerprint, vm.photoAccess, vm.phoneGames) { vm.loadScreenshots() }
+    // loaded when the tab opens: the PC's again after switching PCs, the phone's again once its games are known
+    LaunchedEffect(vm.pc?.fingerprint) { vm.loadPcScreenshots() }
+    LaunchedEffect(vm.photoAccess, vm.phoneGames) { vm.loadPhoneScreenshots() }
 
     val onPhone = vm.screenshotsOfPhone || vm.pc == null
     val all = if (onPhone) vm.phoneShots else vm.screenshots
@@ -197,7 +197,8 @@ private fun Thumbnail(vm: MainViewModel, shot: Shot, api: GameDeckApi?, modifier
 @Composable
 private fun picture(vm: MainViewModel, shot: Shot, api: GameDeckApi?, thumbnail: Boolean): Any? {
     val id = shot.pcId ?: return shot.uri
-    val file by produceState<File?>(null, id, thumbnail) { value = vm.screenshotFiles.fetch(id, thumbnail, api) }
+    var file by remember(id, thumbnail, api) { mutableStateOf<File?>(null) }
+    LaunchedEffect(id, thumbnail, api) { file = vm.screenshotFiles.fetch(id, thumbnail, api) }
     return file
 }
 
@@ -239,7 +240,9 @@ private fun Viewer(vm: MainViewModel, shots: List<Shot>, start: Int, api: GameDe
 private fun Zoomable(current: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var moved by remember { mutableStateOf(Offset.Zero) }
-    if (!current) { zoom = 1f; moved = Offset.Zero }
+    LaunchedEffect(current) {
+        if (!current) { zoom = 1f; moved = Offset.Zero }
+    }
 
     Box(
         Modifier.fillMaxSize()

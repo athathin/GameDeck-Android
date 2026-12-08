@@ -15,13 +15,17 @@ class PcLibraryCache(context: Context) {
     fun load(fingerprint: String): List<Game> =
         runCatching { json.decodeFromString<Library>(file(fingerprint).readText()).games }.getOrDefault(emptyList())
 
-    fun save(fingerprint: String, games: List<Game>) {
+    fun save(fingerprint: String, games: List<Game>): Unit = synchronized(WRITING) {   // (the app and the widgets' worker)
         runCatching {
             val target = file(fingerprint)
             val temp = File(dir, target.name + ".tmp")
             temp.writeText(json.encodeToString(Library(games)))
             temp.renameTo(target)
         }
+    }
+
+    private companion object {
+        val WRITING = Any()
     }
 
     fun forget(fingerprint: String) {

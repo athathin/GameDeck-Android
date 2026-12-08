@@ -45,6 +45,7 @@ import com.athathin.gamedeck.data.StreamApp
 import com.athathin.gamedeck.data.UnreachableException
 import com.athathin.gamedeck.data.WidgetData
 import com.athathin.gamedeck.data.formatPlaytime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -195,31 +196,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var pcStats: Stats? = null
 
-    // the Media tab: the connected PC's screenshots and the phone games' (null: not loaded yet)
+    // ---------- screenshots: the Media tab (the connected PC's and the phone games') and a game's page ----------
+
     val screenshotFiles = ScreenshotStore(app)
+    /** The connected PC's (null: not loaded yet). */
     var screenshots by mutableStateOf<List<Shot>?>(null)
         private set
+    /** The phone games' (null: not loaded yet). */
     var phoneShots by mutableStateOf<List<Shot>?>(null)
+        private set
+    var screenshotProblem by mutableStateOf<String?>(null)
         private set
     /** The Media tab shows the phone's (without a connected PC it always does). */
     var screenshotsOfPhone by mutableStateOf(false)
+    /** The game the Media tab is narrowed to (null: all). */
+    var screenshotGame by mutableStateOf<String?>(null)
     /** Whether GameDeck may see the phone's pictures. */
     var photoAccess by mutableStateOf(PhoneScreenshots.hasAccess(app))
         private set
-
     /** A game's own screenshots, for its page ([gameShotsOf]: which game's they are). */
     var gameShots by mutableStateOf<List<Shot>?>(null)
         private set
     var gameShotsOf by mutableStateOf<String?>(null)
         private set
-    var screenshotProblem by mutableStateOf<String?>(null)
-        private set
-    /** The game the Media tab is narrowed to (null: all). */
-    var screenshotGame by mutableStateOf<String?>(null)
     private var screenshotJob: Job? = null
 
-    fun loadScreenshots() {
+    fun loadPhoneScreenshots() {
         viewModelScope.launch { phoneShots = findPhoneShots() }
+    }
+
+    fun loadPcScreenshots() {
         screenshotJob?.cancel()
         screenshotProblem = null
         val api = api ?: run { screenshots = null; return }
@@ -227,7 +233,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         screenshotJob = viewModelScope.launch {
             try {
                 screenshots = api.screenshots().map(::shotOf)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: NotPairedException) {
                 handle(e)
@@ -559,7 +565,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshPhone()
         refreshPc()
         refreshOtherPcs()
-        if (tab == Tab.Media) loadScreenshots()
+        if (tab == Tab.Media) {
+            loadPcScreenshots()
+            loadPhoneScreenshots()
+        }
     }
 
     private fun refreshPhone() {
@@ -697,17 +706,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tagged = games.map { it.copy(pc = saved.fingerprint) }
         pcLibraries = pcLibraries + (saved.fingerprint to tagged)
         awayPcs = awayPcs - saved.fingerprint
-        viewModelScope.launch(Dispatchers.IO) {
-            libraryCache.save(saved.fingerprint, tagged)
-            Widgets.draw(getApplication())   // (they read the library just saved)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { libraryCache.save(saved.fingerprint, tagged) }
+            redrawWidgets()   // (they read the library just saved)
         }
         if (wakeAsked.add(saved.fingerprint)) learnWake(saved)
         publishShortcuts()
     }
 
-    // ---------- the app icon's shortcuts ----------
+    // ---------- the home screen widgets and the app icon's shortcuts ----------
+
+    private var widgetJob: Job? = null
+
+    /** Redraws the widgets once for a burst of changes (every PC's library arrives right after the other). */
+    private fun redrawWidgets() {
+        widgetJob?.cancel()
+        widgetJob = viewModelScope.launch {
+            delay(500)
+            withContext(Dispatchers.IO) { Widgets.draw(getApplication()) }
+        }
+    }
 
     private var shortcutsJob: Job? = null
+    private var publishedShortcuts: List<Any?>? = null
 
     /** The long-press menu of the app's icon: the PC games played last, with their covers. */
     private fun publishShortcuts() {
@@ -720,10 +741,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val where = if (saved != null && savedPcs.size > 1) " · ${label(saved)}" else ""
                 Shortcuts.Entry(game, game.name + where, cover)
             }
-            withContext(Dispatchers.IO) {
-                Shortcuts.publish(getApplication(), entries)
-                Widgets.draw(getApplication())   // (a cover just fetched, a PC renamed or removed)
+            // (most reloads change nothing here: the icons are only made again when something did)
+            val now = entries.map { listOf(it.game.key, it.game.name, it.longLabel, it.cover?.path, it.cover?.lastModified()) }
+            if (now != publishedShortcuts) {
+                withContext(Dispatchers.IO) { Shortcuts.publish(getApplication(), entries) }
+                publishedShortcuts = now
             }
+            redrawWidgets()   // (a cover just fetched, a PC renamed or removed)
         }
     }
 
@@ -924,12 +948,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val phoneDays = withContext(Dispatchers.IO) { runCatching { phone.secondsPerDay(phoneGames.mapNotNull { it.packageName }.toSet()) }.getOrDefault(emptyMap()) }
             stats = CombinedStats.build(pcStats, phoneGames, phoneDays)
-            withContext(Dispatchers.IO) {
-                val app = getApplication<Application>()
-                // (a PC that doesn't answer: what it said last stays)
-                WidgetData.save(app, phoneDays, pcStats, noPc = savedPcs.isEmpty())
-                Widgets.draw(app)
-            }
+            // (a PC that doesn't answer: what it said last stays)
+            withContext(Dispatchers.IO) { WidgetData.save(getApplication(), phoneDays, pcStats, noPc = savedPcs.isEmpty()) }
+            redrawWidgets()
         }
     }
 
@@ -1067,7 +1088,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         loaded(saved, games.map { if (it.id == answer.game.id) answer.game else it })
                 }
                 true
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (e is NotPairedException) handle(e)
@@ -1116,9 +1137,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (pc?.fingerprint != saved.fingerprint) connectTo(saved)
         val api = apiOf(saved)
         viewModelScope.launch {
-            var running = false
+            var result: String? = null
             launchMessage = try {
-                when (api.launch(game.id).also { running = it == "started" || it == "running" }) {
+                when (api.launch(game.id).also { result = it }) {
                     "started" -> "Started on $name. Have fun!"
                     "running" -> "It's already running on $name."
                     "busy" -> "Another game is running on $name."
@@ -1134,7 +1155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 launching = false
             }
-            if (running && stream != null && !stream.open(getApplication()))
+            if ((result == "started" || result == "running") && stream != null && !stream.open(getApplication()))
                 launchMessage = "Started on $name, but ${stream.label} couldn't be opened."
             delay(4_000)
             runCatching { nowPlaying = api.nowPlaying() }

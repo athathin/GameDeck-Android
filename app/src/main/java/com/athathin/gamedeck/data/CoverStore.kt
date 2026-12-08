@@ -1,6 +1,8 @@
 package com.athathin.gamedeck.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -30,10 +32,10 @@ class CoverStore(context: Context) {
     private val misses = context.getSharedPreferences("cover_misses", Context.MODE_PRIVATE)
     private val gate = Semaphore(4)   // a few downloads at a time
 
-    private val web = OkHttpClient.Builder()
+    private val web by lazy { OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+        .build() }
 
     /** The cover already on the phone, or null. */
     fun cached(game: Game): File? = file(game).takeIf { it.exists() && it.length() > 0 }
@@ -110,6 +112,14 @@ class CoverStore(context: Context) {
 
     companion object {
         private const val WEEK_MS = 7L * 24 * 3600 * 1000
+
+        /** A cover read at about the size it is needed ([side]: its shorter side), not at its full size. Null when unreadable. */
+        fun decodeSmall(file: File, side: Int): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / side) }
+            return BitmapFactory.decodeFile(file.path, options)
+        }
 
         /** Letters and digits only, lower case ("Hitman™: Absolution" = "hitmanabsolution"), like the PC compares names. */
         fun normalize(text: String?): String = text.orEmpty().filter { it.isLetterOrDigit() }.lowercase()

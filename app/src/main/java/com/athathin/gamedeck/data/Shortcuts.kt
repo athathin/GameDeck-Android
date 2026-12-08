@@ -3,7 +3,6 @@ package com.athathin.gamedeck.data
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -49,10 +48,7 @@ object Shortcuts {
 
     /** The middle of the cover as a square (Android cuts it to the launcher's icon shape). */
     private fun coverIcon(file: File): IconCompat? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / SIZE) }
-        val cover = BitmapFactory.decodeFile(file.path, options) ?: return null
+        val cover = CoverStore.decodeSmall(file, SIZE) ?: return null
 
         val side = minOf(cover.width, cover.height)
         val left = (cover.width - side) / 2
