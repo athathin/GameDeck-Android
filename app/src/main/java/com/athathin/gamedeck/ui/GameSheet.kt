@@ -54,11 +54,12 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                     Text(shown.name, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val editable = !shown.onPhone && details != null
                         val chips = listOfNotNull(
                             shown.source.ifBlank { null },
-                            shown.status,
-                            if (shown.rating > 0) "★".repeat(shown.rating) else null,
-                            if (shown.favorite) "Favorite" else null,
+                            shown.status.takeUnless { editable },
+                            if (shown.rating > 0 && !editable) "★".repeat(shown.rating) else null,
+                            if (shown.favorite && !editable) "Favorite" else null,
                         ) + shown.genres.take(3)
                         for (chip in chips) {
                             Text(chip, fontSize = 12.sp, color = Deck.Muted,
@@ -93,6 +94,8 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                 Text(it, color = Deck.Muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                      textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
+
+            if (!shown.onPhone) details?.let { GameEditor(it, vm) }
 
             Spacer(Modifier.height(18.dp))
             val facts = buildList {

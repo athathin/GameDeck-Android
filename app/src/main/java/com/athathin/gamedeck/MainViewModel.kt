@@ -18,6 +18,7 @@ import com.athathin.gamedeck.data.Notices
 import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.GameDeckApi
 import com.athathin.gamedeck.data.GameDetails
+import com.athathin.gamedeck.data.GameEdit
 import com.athathin.gamedeck.data.History
 import com.athathin.gamedeck.data.NotPairedException
 import com.athathin.gamedeck.data.NowPlaying
@@ -49,6 +50,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -273,6 +276,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var launching by mutableStateOf(false)
         private set
+    /** Why the last change to the open game wasn't saved. */
+    var editMessage by mutableStateOf<String?>(null)
+        private set
+    private val editing = Mutex()   // (changes reach the PC in the order they were made)
 
     /** The streaming apps installed on this phone: a PC game's page offers "Stream with …" for each. */
     var streamApps by mutableStateOf(StreamApp.installed(app))
@@ -983,6 +990,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         openGame = game
         details = null
         launchMessage = null
+        editMessage = null
         loadGameShots(game)
 
         if (game.onPhone) {
@@ -1015,6 +1023,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ),
             recentSessions = mine.takeLast(5).reversed().map { SessionLine(format.format(Instant.ofEpochMilli(it.startMillis)), formatPlaytime(it.seconds)) },
         )
+    }
+
+    /** Favorite, rating, status or notes changed on a PC game's page: saved on its PC, then shown. */
+    fun edit(game: Game, change: GameEdit) {
+        val saved = pcOf(game) ?: return
+        val name = label(saved)
+        editMessage = null
+        viewModelScope.launch {
+            editing.withLock {
+                try {
+                    val answer = apiOf(saved).edit(game.id, change)
+                    val updated = answer.game.copy(pc = saved.fingerprint)
+                    if (openGame?.key == updated.key) details = answer.copy(game = updated)
+                    // (the library, its copy on the phone, the shortcuts and widgets follow)
+                    pcLibraries[saved.fingerprint]?.let { games -> loaded(saved, games.map { if (it.id == updated.id) updated else it }) }
+                } catch (e: NotPairedException) {
+                    handle(e)
+                } catch (e: PcException) {
+                    editMessage = if (e.message == "Not allowed.") "Update GameDeck on $name to change games from the phone." else e.message
+                } catch (e: Exception) {
+                    editMessage = "Not saved: couldn't reach $name."
+                }
+            }
+        }
     }
 
     fun close() {

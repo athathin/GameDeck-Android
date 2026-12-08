@@ -84,6 +84,9 @@ class GameDeckApi(
     suspend fun week(monday: String): WeekAnswer = get("/api/week?monday=$monday")
     /** The PC's stats; [days] of play time per day (more than the chart's 14, for the streak across both). */
     suspend fun stats(days: Int = 400): Stats = get("/api/stats?days=$days")
+    /** Changes a game's favorite, rating, status or notes; answers with its page as it is now. */
+    suspend fun edit(id: String, change: GameEdit): GameDetails = post("/api/games/$id/edit", json.encodeToString(change))
+
     suspend fun launch(id: String): String = post<LaunchAnswer>("/api/games/$id/launch", "{}").result ?: "failed"
     suspend fun unpair() { post<ErrorAnswer>("/api/unpair", "{}") }
 

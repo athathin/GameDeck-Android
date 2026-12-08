@@ -89,6 +89,14 @@ data class Screenshot(val id: String, val game: String? = null, val takenUtc: St
 @Serializable
 data class Screenshots(val shots: List<Screenshot> = emptyList())
 
+/** A change to a PC game, sent to its PC: only what is set (empty notes remove them). */
+@Serializable
+data class GameEdit(val favorite: Boolean? = null, val rating: Int? = null, val status: String? = null, val notes: String? = null) {
+    companion object {
+        const val MAX_NOTES = 2000   // (the PC takes no longer ones)
+    }
+}
+
 @Serializable
 data class DaySeconds(val date: String, val seconds: Long)
 
