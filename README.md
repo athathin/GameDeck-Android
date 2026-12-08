@@ -32,7 +32,8 @@ everywhere.
   the last 14 days, and a weekly recap.
 
 **Home screen widget**
-- The PC game you played last, with **Play** to continue it on its PC, and this week's playtime (phone and PC).
+- The PC games you played last (more of them the taller you make it), each with **Play** to continue on its PC, and
+  this week's playtime (phone and PC).
 
 **Big Picture**
 - A full-screen mode for a controller (Xbox, PlayStation and others), like GameDeck's Big Picture on the PC. It opens with

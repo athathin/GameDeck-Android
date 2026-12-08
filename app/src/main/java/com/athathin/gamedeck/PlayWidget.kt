@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
@@ -22,10 +23,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.CoverStore
+import com.athathin.gamedeck.data.Game
 import com.athathin.gamedeck.data.GameDeckApi
 import com.athathin.gamedeck.data.PcLibraryCache
 import com.athathin.gamedeck.data.PcStore
 import com.athathin.gamedeck.data.PhoneLibrary
+import com.athathin.gamedeck.data.SavedPc
 import com.athathin.gamedeck.data.Shortcuts
 import com.athathin.gamedeck.data.WeekPlayed
 import com.athathin.gamedeck.data.formatPlaytime
@@ -34,8 +37,8 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * The home screen widget: the PC game played last (Play starts it on its PC) and this week's play time, the PC's and the
- * phone's together. It draws only from what is kept on the phone, so it shows with the PC off too.
+ * The home screen widget: the PC games played last (as many as its height holds; Play starts one on its PC) and this week's
+ * play time, the PC's and the phone's together. It draws only from what is kept on the phone, so it shows with the PC off too.
  */
 class PlayWidget : AppWidgetProvider() {
     /** Added, or Android's half-hourly turn: drawn at once, then once more with what the PCs say now. */
@@ -45,7 +48,13 @@ class PlayWidget : AppWidgetProvider() {
             .enqueueUniqueWork("widget", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<WidgetWorker>().build())
     }
 
+    /** Resized: more or fewer games fit. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = draw(context)
+
     companion object {
+        /** The most games a tall widget lists. */
+        const val MOST = 5
+
         /** Redraws the widgets on the home screen, if there are any. */
         fun draw(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
@@ -54,34 +63,47 @@ class PlayWidget : AppWidgetProvider() {
 
             val pcs = PcStore(context).all()
             val cache = PcLibraryCache(context)
-            val game = Shortcuts.recent(pcs.flatMap { cache.load(it.fingerprint) }, 1).firstOrNull()
+            val games = Shortcuts.recent(pcs.flatMap { cache.load(it.fingerprint) }, MOST)
             val week = WeekPlayed.load(context).seconds(LocalDate.now())
+            for (id in ids) {
+                val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                manager.updateAppWidget(id, views(context, pcs, games.take(rows(height)), week))
+            }
+        }
 
+        /** How many games fit in a widget [height] dp tall: under the header, about 54 dp each. */
+        fun rows(height: Int): Int = ((height - 40) / 54).coerceIn(1, MOST)
+
+        private fun views(context: Context, pcs: List<SavedPc>, games: List<Game>, week: Long): RemoteViews {
+            val labels = pcLabels(pcs)
             val views = RemoteViews(context.packageName, R.layout.widget_play)
-            views.setTextViewText(R.id.widget_week, "This week: " + if (week > 0) formatPlaytime(week) else "nothing yet")
+            views.setTextViewText(R.id.widget_caption,
+                if (games.isEmpty()) "GameDeck" else if (pcs.size == 1) "Continue on ${labels.values.first()}" else "Continue playing")
+            views.setTextViewText(R.id.widget_week, if (week > 0) "This week: ${formatPlaytime(week)}" else "No play this week")
             views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0,
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
 
-            if (game == null) {
-                views.setTextViewText(R.id.widget_caption, "GameDeck")
-                views.setTextViewText(R.id.widget_name, if (pcs.isEmpty()) "Pair your PC" else "No PC game played yet")
-                views.setImageViewResource(R.id.widget_cover, R.mipmap.ic_launcher)
-                views.setViewVisibility(R.id.widget_play, View.GONE)
-            } else {
-                views.setTextViewText(R.id.widget_caption, "Continue on ${pcLabels(pcs)[game.pc] ?: "your PC"}")
-                views.setTextViewText(R.id.widget_name, game.name)
+            views.setViewVisibility(R.id.widget_empty, if (games.isEmpty()) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_rows, if (games.isEmpty()) View.GONE else View.VISIBLE)
+            views.setTextViewText(R.id.widget_empty, if (pcs.isEmpty()) "Pair your PC" else "No PC game played yet")
+
+            views.removeAllViews(R.id.widget_rows)
+            games.forEachIndexed { index, game ->
+                val row = RemoteViews(context.packageName, R.layout.widget_row)
+                row.setTextViewText(R.id.row_name, game.name)
+                val playtime = formatPlaytime(game.playtimeSeconds)
+                row.setTextViewText(R.id.row_detail, if (pcs.size > 1) "${labels[game.pc]} · $playtime" else playtime)
                 val cover = CoverStore(context).cached(game)?.let(::rounded)
-                if (cover != null) views.setImageViewBitmap(R.id.widget_cover, cover)
-                else views.setImageViewResource(R.id.widget_cover, R.mipmap.ic_launcher)
-                views.setViewVisibility(R.id.widget_play, View.VISIBLE)
-                views.setInt(R.id.widget_play_circle, "setColorFilter", AppSettings.accent.toInt())
-                views.setOnClickPendingIntent(R.id.widget_play, PendingIntent.getActivity(context, 1,
+                if (cover != null) row.setImageViewBitmap(R.id.row_cover, cover)
+                row.setInt(R.id.row_play_circle, "setColorFilter", AppSettings.accent.toInt())
+                row.setOnClickPendingIntent(R.id.row_play, PendingIntent.getActivity(context, index + 1,
                     Intent(context, PlayShortcutActivity::class.java)
                         .putExtra(PlayShortcutActivity.PC, game.pc)
                         .putExtra(PlayShortcutActivity.GAME, game.id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
+                views.addView(R.id.widget_rows, row)
             }
-            manager.updateAppWidget(ids, views)
+            return views
         }
 
         /** The cover cut to 2:3 with round corners, small (a widget's pictures travel to the home screen app). */
@@ -96,12 +118,12 @@ class PlayWidget : AppWidgetProvider() {
                     postTranslate((WIDTH - cover.width * scale) / 2, (HEIGHT - cover.height * scale) / 2)
                 })
             }
-            Canvas(result).drawRoundRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), 18f, 18f, paint)
+            Canvas(result).drawRoundRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), 12f, 12f, paint)
             return result
         }
 
-        private const val WIDTH = 160
-        private const val HEIGHT = 240
+        private const val WIDTH = 100
+        private const val HEIGHT = 150
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }
@@ -119,7 +141,7 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val api = GameDeckApi(pc)
             val games = runCatching { api.library() }.getOrNull()?.map { it.copy(pc = pc.fingerprint) } ?: continue
             cache.save(pc.fingerprint, games)
-            Shortcuts.recent(games, 1).firstOrNull()?.let { covers.fetch(it, api) }
+            Shortcuts.recent(games, PlayWidget.MOST).forEach { covers.fetch(it, api) }
             if (pc.fingerprint == store.active()?.fingerprint) pcWeek = runCatching { api.stats().thisWeekSeconds }.getOrNull()
         }
 
