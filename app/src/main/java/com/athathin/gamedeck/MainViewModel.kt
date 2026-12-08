@@ -1049,6 +1049,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The open PC game's page asked for again, so what changed on the PC (notes, stars, playtime...) shows while it is open.
+     * False when the PC didn't answer.
+     */
+    suspend fun refreshOpenGame(): Boolean {
+        val game = openGame?.takeIf { !it.onPhone } ?: return true
+        val saved = pcOf(game) ?: return true
+        // (after the changes on their way to the PC, so an older answer never undoes one)
+        return editing.withLock {
+            try {
+                val answer = apiOf(saved).game(game.id).let { it.copy(game = it.game.copy(pc = saved.fingerprint)) }
+                if (openGame?.key == game.key && answer != details) {
+                    details = answer
+                    val games = pcLibraries[saved.fingerprint].orEmpty()
+                    if (games.any { it.id == answer.game.id && it != answer.game })
+                        loaded(saved, games.map { if (it.id == answer.game.id) answer.game else it })
+                }
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is NotPairedException) handle(e)
+                false
+            }
+        }
+    }
+
     fun close() {
         openGame = null
         details = null

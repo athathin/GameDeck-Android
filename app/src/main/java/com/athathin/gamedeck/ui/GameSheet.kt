@@ -25,6 +25,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +45,18 @@ import com.athathin.gamedeck.data.formatPlaytime
 fun GameSheet(game: Game, vm: MainViewModel) {
     val details = vm.details
     val shown = details?.game ?: game
+
+    // live while the page is on screen: changes made on the PC show by themselves (a PC that doesn't answer is asked less)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(game.key) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var answered = true
+            while (true) {
+                delay(if (answered) 3_000 else 15_000)
+                answered = vm.refreshOpenGame()
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = vm::close,
