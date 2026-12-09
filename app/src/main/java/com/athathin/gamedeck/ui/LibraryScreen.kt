@@ -2,9 +2,7 @@ package com.athathin.gamedeck.ui
 
 import android.content.Intent
 import android.provider.Settings
-import com.athathin.gamedeck.Sort
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

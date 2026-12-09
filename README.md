@@ -13,7 +13,8 @@ everywhere.
 - Browse your PC's library with its covers, and press **Play** to start a game on the PC. GameDeck on the PC does the rest
   (its launch routine, playtime...).
 - See what's playing on the PC right now.
-- **Favorite, rate, set a status and write notes** on a PC game's page: saved in GameDeck on the PC.
+- **Favorite, rate, set a status and write notes** on a PC game's page: saved in GameDeck on the PC, and the page follows
+  changes made on the PC within a few seconds.
 - **Media**: your PC's screenshots (the PC's Media tab) and those of your phone's games, by game, full screen with pinch
   to zoom. Each game's page shows its own.
 - **Stream with Moonlight / Steam Link**: starts the game on the PC and opens your streaming app (it shows a button for
@@ -29,6 +30,11 @@ everywhere.
 
 **Your phone's games**
 - Finds the games installed on your phone, with covers, and counts how long you play them (allow **usage access** once).
+- Mark them as **favorites** (the heart on their page).
+
+**Find your games**
+- **Sort & filter**: sort by name, last played, most played, recently added or rating; filter by favorites, status, rating,
+  launcher and genre. The options follow the All / PC / Phone choice.
 
 **Stats**
 - Playtime on your phone, your PC and your other linked PCs together: this week, all time, streaks, your most played games,
@@ -52,7 +58,7 @@ everywhere.
 - Android 8.0 or newer.
 - For the PC part: [GameDeck](https://github.com/athathin/GameDeck/releases/latest) 1.7.0 or newer on a Windows PC, with
   **Remote** turned on, and the phone on the same home network (Wi-Fi) as the PC. Turning the PC on, closing its game,
-  sleep and shutdown need GameDeck 1.8.0 or newer.
+  sleep and shutdown need GameDeck 1.8.0 or newer; changing games and the Media tab need 1.9.0 or newer.
 
 ## Download
 

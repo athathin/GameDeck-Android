@@ -32,26 +32,26 @@ fun FilterSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                      containerColor = Deck.Panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
-            Row2("Show") {
+            FilterGroup("Show") {
                 Chip("Favorites", vm.onlyFavorites, leading = Icons.Filled.Favorite) { vm.onlyFavorites = !vm.onlyFavorites }
                 for (status in vm.statusesInUse())
                     Chip(status, vm.onlyStatus == status) { vm.onlyStatus = if (vm.onlyStatus == status) null else status }
             }
-            Row2("Sort by") {
+            FilterGroup("Sort by") {
                 for (sort in Sort.entries) Chip(sort.label, vm.sort == sort) { vm.sort = sort }
             }
-            Row2("Rating") {
+            FilterGroup("Rating") {
                 Chip("Any", vm.minRating == 0) { vm.minRating = 0 }
                 for (stars in 3..5) Chip(if (stars == 5) "5 ★" else "$stars ★ or more", vm.minRating == stars) {
                     vm.minRating = if (vm.minRating == stars) 0 else stars
                 }
             }
             val sources = vm.sourcesInUse()
-            if (sources.size > 1) Row2("Launcher") {
+            if (sources.size > 1) FilterGroup("Launcher") {
                 for (source in sources) Chip(source, vm.onlySource == source) { vm.onlySource = if (vm.onlySource == source) null else source }
             }
             val genres = vm.genresInUse()
-            if (genres.isNotEmpty()) Row2("Genre") {
+            if (genres.isNotEmpty()) FilterGroup("Genre") {
                 for (genre in genres) Chip(genre, vm.onlyGenre == genre) { vm.onlyGenre = if (vm.onlyGenre == genre) null else genre }
             }
 
@@ -64,7 +64,7 @@ fun FilterSheet(vm: MainViewModel, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Row2(title: String, chips: @Composable () -> Unit) {
+private fun FilterGroup(title: String, chips: @Composable () -> Unit) {
     Text(title, fontSize = 13.sp, color = Deck.Muted, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { chips() }
 }
