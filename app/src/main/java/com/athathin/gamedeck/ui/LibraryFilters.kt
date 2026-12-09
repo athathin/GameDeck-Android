@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -30,6 +32,11 @@ fun FilterSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                      containerColor = Deck.Panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row2("Show") {
+                Chip("Favorites", vm.onlyFavorites, leading = Icons.Filled.Favorite) { vm.onlyFavorites = !vm.onlyFavorites }
+                for (status in vm.statusesInUse())
+                    Chip(status, vm.onlyStatus == status) { vm.onlyStatus = if (vm.onlyStatus == status) null else status }
+            }
             Row2("Sort by") {
                 for (sort in Sort.entries) Chip(sort.label, vm.sort == sort) { vm.sort = sort }
             }
@@ -48,7 +55,7 @@ fun FilterSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 for (genre in genres) Chip(genre, vm.onlyGenre == genre) { vm.onlyGenre = if (vm.onlyGenre == genre) null else genre }
             }
 
-            if (vm.filtering || vm.sort != Sort.Name)
+            if (vm.activeFilters() > 0)
                 TextButton(onClick = vm::resetFilters, modifier = Modifier.padding(top = 8.dp)) { Text("Reset", color = Deck.Accent) }
             Spacer(Modifier.height(16.dp))
         }

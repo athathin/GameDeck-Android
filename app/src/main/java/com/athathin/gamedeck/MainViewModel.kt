@@ -997,24 +997,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The statuses the games in the library have, for the filter chips (in the order GameDeck lists them). */
     fun statusesInUse(): List<String> {
-        val used = games.mapNotNull { it.status }.toSet()
+        val used = inScope().mapNotNull { it.status }.toSet()
         return listOf("Playing", "Up next", "Completed", "Dropped").filter { it in used }
     }
 
     /** Whether any filter is on. */
-    val filtering: Boolean get() = onlyFavorites || onlyStatus != null || minRating > 0 || onlySource != null || onlyGenre != null
+    val filtering: Boolean get() = onlyFavorites || effectiveStatus() != null || minRating > 0 || effectiveSource() != null || effectiveGenre() != null
 
     fun shownGames(): List<Game> {
         val query = search.trim()
-        val here = when (where) {
-            Where.All -> games
-            Where.Pc -> pcGames.sortedBy { it.name.lowercase() }
-            Where.Phone -> phoneGames.sortedBy { it.name.lowercase() }
-        }
-        val found = here.filter {
+        val status = effectiveStatus()
+        val source = effectiveSource()
+        val genre = effectiveGenre()
+        val found = inScope().filter {
             (query.isEmpty() || it.name.contains(query, ignoreCase = true)) &&
-                (!onlyFavorites || it.favorite) && (onlyStatus == null || it.status == onlyStatus) && it.rating >= minRating &&
-                (onlySource == null || it.source == onlySource) && (onlyGenre == null || onlyGenre in it.genres)
+                (!onlyFavorites || it.favorite) && (status == null || it.status == status) && it.rating >= minRating &&
+                (source == null || it.source == source) && (genre == null || genre in it.genres)
         }
         return when (tab) {
             Tab.Recent -> found.mapNotNull { g -> g.lastPlayedUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { g to it } }
@@ -1031,9 +1029,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun String?.millis(): Long = this?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0
 
-    fun sourcesInUse(): List<String> = games.map { it.source }.filter { it.isNotBlank() }.distinct().sorted()
+    /** The games of the chosen "where" (all, a PC, this phone), by name: what the filters' options are taken from. */
+    private fun inScope(): List<Game> = when (where) {
+        Where.All -> games
+        Where.Pc -> pcGames.sortedBy { it.name.lowercase() }
+        Where.Phone -> phoneGames.sortedBy { it.name.lowercase() }
+    }
 
-    fun genresInUse(): List<String> = games.flatMap { it.genres }.distinct().sortedBy { it.lowercase() }
+    // (a filter chosen under "All" that the games under "Phone" can't have isn't applied there, instead of showing nothing)
+    private fun effectiveStatus() = onlyStatus?.takeIf { it in statusesInUse() }
+    private fun effectiveSource() = onlySource?.takeIf { it in sourcesInUse() }
+    private fun effectiveGenre() = onlyGenre?.takeIf { it in genresInUse() }
+
+    fun sourcesInUse(): List<String> = inScope().map { it.source }.filter { it.isNotBlank() }.distinct().sorted()
+
+    fun genresInUse(): List<String> = inScope().flatMap { it.genres }.distinct().sortedBy { it.lowercase() }
+
+    /** How many things are set in "Sort & filter" (and apply here), for its chip. */
+    fun activeFilters(): Int = listOf(onlyFavorites, effectiveStatus() != null, minRating > 0, effectiveSource() != null,
+                                      effectiveGenre() != null, sort != Sort.Name).count { it }
 
     fun resetFilters() {
         onlyFavorites = false

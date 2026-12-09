@@ -170,16 +170,11 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
             }
         }
 
-        // filters: favorites (the heart), and the statuses some game has (a PC game's); only when there is something to filter
-        val statuses = vm.statusesInUse()
+        // sort and filters: in their sheet, the chip says how many are on
         if (vm.games.isNotEmpty() || vm.filtering) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Sort & filter", vm.sort != Sort.Name || vm.onlySource != null || vm.onlyGenre != null || vm.minRating > 0, small = true,
-                     leading = Icons.Filled.Tune) { sorting = true }
-                Chip("Favorites", vm.onlyFavorites, small = true, leading = Icons.Filled.Favorite) { vm.onlyFavorites = !vm.onlyFavorites }
-                for (status in statuses)
-                    Chip(status, vm.onlyStatus == status, small = true) { vm.onlyStatus = if (vm.onlyStatus == status) null else status }
+            val active = vm.activeFilters()
+            Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp)) {
+                Chip(if (active > 0) "Sort & filter · $active" else "Sort & filter", active > 0, small = true, leading = Icons.Filled.Tune) { sorting = true }
             }
         }
 
