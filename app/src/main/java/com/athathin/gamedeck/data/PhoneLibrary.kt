@@ -157,6 +157,7 @@ class PhoneLibrary(private val context: Context) {
 
         val logged = saved.sessions.groupBy { it.packageName }
         val notes = LeftOffStore(context).all()
+        val favorites = PhoneFavorites(context).all()
 
         return gameApps.map { app ->
             val mine = logged[app.packageName].orEmpty()
@@ -170,6 +171,7 @@ class PhoneLibrary(private val context: Context) {
                 source = "This phone",
                 playtimeSeconds = seconds,
                 lastPlayedUtc = if (last > 0 && seconds > 0) Instant.ofEpochMilli(last).toString() else null,
+                favorite = app.packageName in favorites,
                 leftOff = notes[app.packageName]?.text,
                 packageName = app.packageName,
             )

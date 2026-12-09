@@ -28,6 +28,7 @@ object Backup {
         val removedGames: Set<String> = emptySet(),
         val sessions: PhoneLibrary.Saved = PhoneLibrary.Saved(),
         val leftOff: Map<String, LeftOffNote> = emptyMap(),
+        val favorites: Set<String> = emptySet(),
     )
 
     fun build(context: Context): File {
@@ -41,6 +42,7 @@ object Backup {
             removedGames = phone.removed(),
             sessions = phone.savedSessions(),
             leftOff = LeftOffStore(context).all(),
+            favorites = PhoneFavorites(context).all(),
         )
     }
 
@@ -65,6 +67,7 @@ object Backup {
         phone.restoreSessions(file.sessions)
         val notes = LeftOffStore(context)
         notes.replaceAll(file.leftOff + notes.all())   // (a note written on this phone since wins)
+        PhoneFavorites(context).let { it.replaceAll(file.favorites + it.all()) }
         return file.sessions.sessions.size
     }
 

@@ -1,5 +1,7 @@
 package com.athathin.gamedeck.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Favorite
@@ -122,6 +124,12 @@ fun GameSheet(game: Game, vm: MainViewModel) {
             }
 
             if (!shown.onPhone) details?.let { GameEditor(it, vm) }
+            else TextButton(onClick = { vm.togglePhoneFavorite(shown) }, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(if (shown.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null,
+                     tint = if (shown.favorite) Deck.Accent else Deck.Muted, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (shown.favorite) "In favorites" else "Add to favorites", color = Deck.Text)
+            }
 
             Spacer(Modifier.height(18.dp))
             val facts = buildList {

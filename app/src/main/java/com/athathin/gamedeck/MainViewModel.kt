@@ -28,6 +28,7 @@ import com.athathin.gamedeck.data.PcLibraryCache
 import com.athathin.gamedeck.data.PcStore
 import com.athathin.gamedeck.data.WakeOnLan
 import com.athathin.gamedeck.data.PhoneApp
+import com.athathin.gamedeck.data.PhoneFavorites
 import com.athathin.gamedeck.data.PhoneLibrary
 import com.athathin.gamedeck.data.PhoneScreenshots
 import com.athathin.gamedeck.data.Shot
@@ -95,6 +96,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val phone = PhoneLibrary(app)
     val covers = CoverStore(app)
     private val leftOff = LeftOffStore(app)
+    private val phoneFavorites = PhoneFavorites(app)
 
     /** The phone game whose "where did you leave off?" question is showing (after a session of 10 minutes or more). */
     var askLeftOffFor by mutableStateOf<Game?>(null)
@@ -1044,6 +1046,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ),
             recentSessions = mine.takeLast(5).reversed().map { SessionLine(format.format(Instant.ofEpochMilli(it.startMillis)), formatPlaytime(it.seconds)) },
         )
+    }
+
+    /** The heart of a phone game's page: it becomes a favorite, or stops being one (kept on the phone). */
+    fun togglePhoneFavorite(game: Game) {
+        val pkg = game.packageName ?: return
+        val now = phoneFavorites.toggle(pkg)
+        fun Game.marked() = if (packageName == pkg) copy(favorite = now) else this
+        phoneGames = phoneGames.map { it.marked() }
+        openGame = openGame?.marked()
+        details = details?.let { it.copy(game = it.game.marked()) }
     }
 
     /** Favorite, rating, status or notes changed on a PC game's page: saved on its PC, then shown. */
