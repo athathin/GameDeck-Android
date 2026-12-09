@@ -85,6 +85,9 @@ sealed interface UpdateState {
 }
 
 /** Which games the library shows: all of them (every PC's and the phone's), the connected PC's, or the phone's own. */
+/** How the library is ordered (the Recent tab is always by last played). */
+enum class Sort(val label: String) { Name("Name"), LastPlayed("Last played"), MostPlayed("Most played"), Added("Recently added"), Rating("Rating") }
+
 enum class Where(val label: String) { All("All"), Pc("PC"), Phone("Phone") }
 
 /** A question before doing something ("Turn off ATHATHIN?"): its [action] button runs [run]. */
@@ -196,6 +199,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var onlyFavorites by mutableStateOf(false)
     /** The library shows only the games with this status (a PC game's: "Playing", "Up next"...); null: any. */
     var onlyStatus by mutableStateOf<String?>(null)
+    /** At least this many stars (0: any). */
+    var minRating by mutableStateOf(0)
+    /** Only the games of this launcher ("Steam", "This phone"...) / of this genre; null: any. */
+    var onlySource by mutableStateOf<String?>(null)
+    var onlyGenre by mutableStateOf<String?>(null)
+    var sort by mutableStateOf(Sort.Name)
     var stats by mutableStateOf<CombinedStats?>(null)
         private set
     var nowPlaying by mutableStateOf(NowPlaying())
@@ -993,7 +1002,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Whether any filter is on. */
-    val filtering: Boolean get() = onlyFavorites || onlyStatus != null
+    val filtering: Boolean get() = onlyFavorites || onlyStatus != null || minRating > 0 || onlySource != null || onlyGenre != null
 
     fun shownGames(): List<Game> {
         val query = search.trim()
@@ -1004,13 +1013,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val found = here.filter {
             (query.isEmpty() || it.name.contains(query, ignoreCase = true)) &&
-                (!onlyFavorites || it.favorite) && (onlyStatus == null || it.status == onlyStatus)
+                (!onlyFavorites || it.favorite) && (onlyStatus == null || it.status == onlyStatus) && it.rating >= minRating &&
+                (onlySource == null || it.source == onlySource) && (onlyGenre == null || onlyGenre in it.genres)
         }
         return when (tab) {
             Tab.Recent -> found.mapNotNull { g -> g.lastPlayedUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { g to it } }
                 .sortedByDescending { it.second }.map { it.first }
-            else -> found
+            else -> when (sort) {   // (the lists are by name already, and the sorts keep that order among equals)
+                Sort.Name -> found
+                Sort.LastPlayed -> found.sortedByDescending { it.lastPlayedUtc.millis() }
+                Sort.MostPlayed -> found.sortedByDescending { it.playtimeSeconds }
+                Sort.Added -> found.sortedByDescending { it.addedUtc.millis() }
+                Sort.Rating -> found.sortedByDescending { it.rating }
+            }
         }
+    }
+
+    private fun String?.millis(): Long = this?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0
+
+    fun sourcesInUse(): List<String> = games.map { it.source }.filter { it.isNotBlank() }.distinct().sorted()
+
+    fun genresInUse(): List<String> = games.flatMap { it.genres }.distinct().sortedBy { it.lowercase() }
+
+    fun resetFilters() {
+        onlyFavorites = false
+        onlyStatus = null
+        minRating = 0
+        onlySource = null
+        onlyGenre = null
+        sort = Sort.Name
     }
 
     // ---------- choosing the phone's games ----------

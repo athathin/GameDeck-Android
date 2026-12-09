@@ -2,6 +2,8 @@ package com.athathin.gamedeck.ui
 
 import android.content.Intent
 import android.provider.Settings
+import com.athathin.gamedeck.Sort
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -151,6 +153,8 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
         }
 
         SearchBox(vm.search, onChange = { vm.search = it })
+        var sorting by remember { mutableStateOf(false) }
+        if (sorting) FilterSheet(vm, onDismiss = { sorting = false })
 
         // where the games are: everything, one of your PCs (tapping another one switches to it), or this phone; only worth
         // asking once a PC is paired
@@ -168,9 +172,11 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
 
         // filters: favorites (the heart), and the statuses some game has (a PC game's); only when there is something to filter
         val statuses = vm.statusesInUse()
-        if (vm.games.any { it.favorite } || statuses.isNotEmpty() || vm.filtering) {
+        if (vm.games.isNotEmpty() || vm.filtering) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Sort & filter", vm.sort != Sort.Name || vm.onlySource != null || vm.onlyGenre != null || vm.minRating > 0, small = true,
+                     leading = Icons.Filled.Tune) { sorting = true }
                 Chip("Favorites", vm.onlyFavorites, small = true, leading = Icons.Filled.Favorite) { vm.onlyFavorites = !vm.onlyFavorites }
                 for (status in statuses)
                     Chip(status, vm.onlyStatus == status, small = true) { vm.onlyStatus = if (vm.onlyStatus == status) null else status }
@@ -283,7 +289,7 @@ private fun SearchBox(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, small: Boolean = false, icon: ImageVector? = null, description: String? = null,
+internal fun Chip(text: String, selected: Boolean, small: Boolean = false, icon: ImageVector? = null, description: String? = null,
                  leading: ImageVector? = null, onClick: () -> Unit) {
     val selectedText = if (small) Deck.Text else Color.White
     FilterChip(
