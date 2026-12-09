@@ -1,5 +1,8 @@
 package com.athathin.gamedeck.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,11 +75,17 @@ fun GameSheet(game: Game, vm: MainViewModel) {
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val editable = !shown.onPhone && details != null
+                        // a favorite shows at once, with the heart (the PC's too)
+                        if (shown.favorite) Row(Modifier.clip(RoundedCornerShape(50)).background(Deck.Raised).padding(horizontal = 10.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Favorite, null, tint = Deck.Accent, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Favorite", fontSize = 12.sp, color = Deck.Muted)
+                        }
                         val chips = listOfNotNull(
                             shown.source.ifBlank { null },
                             shown.status.takeUnless { editable },
                             if (shown.rating > 0 && !editable) "★".repeat(shown.rating) else null,
-                            if (shown.favorite && !editable) "Favorite" else null,
                         ) + shown.genres.take(3)
                         for (chip in chips) {
                             Text(chip, fontSize = 12.sp, color = Deck.Muted,
