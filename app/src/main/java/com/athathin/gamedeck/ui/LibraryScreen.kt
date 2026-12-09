@@ -2,6 +2,7 @@ package com.athathin.gamedeck.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,6 +166,17 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
             }
         }
 
+        // filters: favorites (the heart), and the statuses some game has (a PC game's); only when there is something to filter
+        val statuses = vm.statusesInUse()
+        if (vm.games.any { it.favorite } || statuses.isNotEmpty() || vm.filtering) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Favorites", vm.onlyFavorites, small = true, leading = Icons.Filled.Favorite) { vm.onlyFavorites = !vm.onlyFavorites }
+                for (status in statuses)
+                    Chip(status, vm.onlyStatus == status, small = true) { vm.onlyStatus = if (vm.onlyStatus == status) null else status }
+            }
+        }
+
         // above the grid, not in it: a grid keeps its place on the first game, so a banner arriving after the games would be
         // put above what is on screen, out of sight
         if (vm.nowPlaying.playing) {
@@ -211,6 +223,7 @@ fun LibraryScreen(vm: MainViewModel, onChooseGames: () -> Unit, onBigPicture: ()
                     Text(
                         when {
                             vm.search.isNotBlank() -> "No game matches “${vm.search.trim()}”."
+                            vm.filtering -> "No game matches these filters."
                             vm.tab == Tab.Recent -> "Nothing played yet."
                             vm.where == Where.Phone || pcName == null -> "No games found on this phone. Use ⋮ › Choose the phone's games."
                             else -> "No games."
@@ -271,7 +284,7 @@ private fun SearchBox(value: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun Chip(text: String, selected: Boolean, small: Boolean = false, icon: ImageVector? = null, description: String? = null,
-                 onClick: () -> Unit) {
+                 leading: ImageVector? = null, onClick: () -> Unit) {
     val selectedText = if (small) Deck.Text else Color.White
     FilterChip(
         selected = selected,
@@ -280,6 +293,7 @@ private fun Chip(text: String, selected: Boolean, small: Boolean = false, icon: 
             if (icon != null) Icon(icon, description, modifier = Modifier.size(20.dp), tint = if (selected) selectedText else Deck.Muted)
             else Text(text, fontSize = if (small) 12.sp else 14.sp)
         },
+        leadingIcon = leading?.let { { Icon(it, null, modifier = Modifier.size(16.dp), tint = if (selected) Deck.Accent else Deck.Muted) } },
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = if (small) Deck.Raised else Deck.Accent, selectedLabelColor = selectedText,

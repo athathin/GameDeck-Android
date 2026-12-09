@@ -192,6 +192,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableStateOf(Tab.Library)
     var where by mutableStateOf(Where.All)
     var search by mutableStateOf("")
+    /** The library shows only favorites (the phone's and the PCs'). */
+    var onlyFavorites by mutableStateOf(false)
+    /** The library shows only the games with this status (a PC game's: "Playing", "Up next"...); null: any. */
+    var onlyStatus by mutableStateOf<String?>(null)
     var stats by mutableStateOf<CombinedStats?>(null)
         private set
     var nowPlaying by mutableStateOf(NowPlaying())
@@ -982,6 +986,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The statuses the games in the library have, for the filter chips (in the order GameDeck lists them). */
+    fun statusesInUse(): List<String> {
+        val used = games.mapNotNull { it.status }.toSet()
+        return listOf("Playing", "Up next", "Completed", "Dropped").filter { it in used }
+    }
+
+    /** Whether any filter is on. */
+    val filtering: Boolean get() = onlyFavorites || onlyStatus != null
+
     fun shownGames(): List<Game> {
         val query = search.trim()
         val here = when (where) {
@@ -989,7 +1002,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Where.Pc -> pcGames.sortedBy { it.name.lowercase() }
             Where.Phone -> phoneGames.sortedBy { it.name.lowercase() }
         }
-        val found = if (query.isEmpty()) here else here.filter { it.name.contains(query, ignoreCase = true) }
+        val found = here.filter {
+            (query.isEmpty() || it.name.contains(query, ignoreCase = true)) &&
+                (!onlyFavorites || it.favorite) && (onlyStatus == null || it.status == onlyStatus)
+        }
         return when (tab) {
             Tab.Recent -> found.mapNotNull { g -> g.lastPlayedUtc?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { g to it } }
                 .sortedByDescending { it.second }.map { it.first }
