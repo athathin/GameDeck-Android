@@ -1,5 +1,6 @@
 package com.athathin.gamedeck.data
 
+import com.athathin.gamedeck.updates.Updates
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -32,10 +33,13 @@ object AppSettings {
     val SoundVolumes = listOf(0.25f, 0.5f, 0.75f, 1f)
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var updatePrefs: SharedPreferences   // (the Updates kit's own)
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        updatePrefs = context.applicationContext.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        moveUpdateSettings()
         launchNotice = prefs.getBoolean("launchNotice", true)
         askLeftOff = prefs.getBoolean("askLeftOff", true)
         weeklyRecap = prefs.getBoolean("weeklyRecap", true)
@@ -50,14 +54,27 @@ object AppSettings {
         soundVolume = prefs.getFloat("soundVolume", 1f).takeIf { it in SoundVolumes } ?: 1f
         swapConfirmBack = prefs.getBoolean("swapConfirmBack", false)
         bpOnController = prefs.getBoolean("bpOnController", true)
-        autoUpdate = prefs.getBoolean("autoUpdate", true)
     }
 
-    /** Look for a newer GameDeck on GitHub once a day when the app opens, and offer to install it (the GameDeck edition only). */
-    var autoUpdate by mutableStateOf(true)
-        private set
+    /** "Install updates automatically": kept by the Updates kit (here for the backups, which also run in the background). */
+    val autoUpdate: Boolean get() = updatePrefs.getBoolean("auto", true)
 
-    @JvmName("saveAutoUpdate") fun setAutoUpdate(on: Boolean) { autoUpdate = on; prefs.edit().putBoolean("autoUpdate", on).apply() }
+    @JvmName("saveAutoUpdate") fun setAutoUpdate(on: Boolean) {
+        if (Updates.ready) Updates.changeAuto(on) else updatePrefs.edit().putBoolean("auto", on).apply()
+    }
+
+    /**
+     * Up to 0.5.0 the update settings were kept here: moved once to the Updates kit's own. A phone that had them was on 0.5.0
+     * or older, so the release notes of the new version are shown once after this update.
+     */
+    private fun moveUpdateSettings() {
+        if (!prefs.contains("autoUpdate") && !prefs.contains("lastUpdateCheck")) return
+        updatePrefs.edit().apply {
+            putBoolean("auto", prefs.getBoolean("autoUpdate", true))
+            if (!updatePrefs.contains("seen")) putString("seen", "0.5.0")
+        }.apply()
+        prefs.edit().remove("autoUpdate").remove("lastUpdateCheck").apply()
+    }
 
     /**
      * This install of the app, for syncing play sessions (sent with every request to a PC): the PCs then know these sessions
@@ -66,11 +83,6 @@ object AppSettings {
     val installId: String
         get() = prefs.getString("installId", null) ?: ("phone-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24))
             .also { prefs.edit().putString("installId", it).apply() }
-
-    /** The day ("2026-11-29") GameDeck last looked for an update by itself: once a day is enough. */
-    var lastUpdateCheck: String?
-        get() = prefs.getString("lastUpdateCheck", null)
-        set(value) = prefs.edit().putString("lastUpdateCheck", value).apply()
 
     // ---------- Big Picture (the controller mode) ----------
 

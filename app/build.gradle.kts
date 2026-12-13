@@ -16,12 +16,8 @@ android {
         minSdk = 26          // Android 8.0: almost every phone in use
         targetSdk = 35
         // (-PtestVersionCode / -PtestVersionName: only to build a "newer" copy when testing the self-update)
-        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 7
-        versionName = (findProperty("testVersionName") as String?) ?: "0.5.0"
-
-        // where the self-update looks for a newer GameDeck (-PupdateApi: a local test server instead)
-        val updateApi = (findProperty("updateApi") as String?) ?: "https://api.github.com/repos/athathin/GameDeck-Android/releases/latest"
-        buildConfigField("String", "UPDATE_API", "\"$updateApi\"")
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 8
+        versionName = (findProperty("testVersionName") as String?) ?: "0.6.0"
     }
 
     // Two editions, like on the PC: "GameDeck Beta" (its own app id, name and the PC Beta's icon) installs next to "GameDeck"

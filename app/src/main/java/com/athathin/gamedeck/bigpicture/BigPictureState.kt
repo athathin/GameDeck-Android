@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.athathin.gamedeck.BuildConfig
 import com.athathin.gamedeck.MainViewModel
-import com.athathin.gamedeck.UpdateState
+import com.athathin.gamedeck.updates.Updates
 import com.athathin.gamedeck.Where
 import com.athathin.gamedeck.data.AppSettings
 import com.athathin.gamedeck.data.Game
@@ -918,19 +918,21 @@ class BigPictureState(private val app: Application, val vm: MainViewModel, priva
             buildList {
                 add(heading("Updates"))
                 add(SettingRow("Version", null, value = { if (BuildConfig.SELF_UPDATE) BuildConfig.VERSION_NAME else "${BuildConfig.VERSION_NAME}  Beta" }))
-                if (BuildConfig.SELF_UPDATE) {
-                    add(toggle("Look for updates automatically", "Once a day when GameDeck opens; you're asked before anything is installed",
-                        { AppSettings.autoUpdate }, AppSettings::setAutoUpdate))
-                    val state = vm.update
-                    val newer = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.NeedsPermission)?.release
-                    add(if (newer != null)
-                            SettingRow("GameDeck ${newer.version} is available", state.text, button = "Install", activate = { vm.installUpdate(newer) })
+                if (Updates.selfUpdate) {
+                    add(toggle("Install updates automatically", "Once a day when GameDeck opens. Android may ask you to confirm.",
+                        { Updates.auto }, Updates::changeAuto))
+                    val offer = Updates.offer
+                    val status = Updates.status.ifEmpty { null }
+                    add(if (offer != null)
+                            SettingRow("GameDeck ${offer.version} is ready", status, button = "Install", activate = { Updates.install(offer) })
                         else
-                            SettingRow("Check for updates", state.text ?: "From github.com/athathin/GameDeck-Android", button = "Check now",
-                                activate = { vm.checkForUpdates(manual = true) }))
+                            SettingRow("Check for updates", status ?: "From github.com/athathin/GameDeck-Android",
+                                button = if (Updates.busy) "Checking…" else "Check now", activate = { Updates.check() }))
                 } else {
                     add(SettingRow("Updates", "The Beta doesn't update itself"))
                 }
+                add(toggle("Show the release notes after an update", "Shown once, when you're back from Big Picture",
+                    { Updates.showNotes }, Updates::changeShowNotes))
                 add(heading("Backup"))
                 add(SettingRow("Export backup", vm.backupMessage ?: "Your settings, play sessions and notes in one file", button = "Export",
                     activate = { onExportBackup() }))

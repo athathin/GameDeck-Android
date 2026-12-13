@@ -78,7 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.athathin.gamedeck.BuildConfig
 import com.athathin.gamedeck.MainViewModel
-import com.athathin.gamedeck.UpdateState
+import com.athathin.gamedeck.updates.UpdatesSection
 import com.athathin.gamedeck.bigpicture.NavSound
 import com.athathin.gamedeck.bigpicture.NavSounds
 import com.athathin.gamedeck.data.AppSettings
@@ -378,25 +378,7 @@ private fun SystemSection(vm: MainViewModel) {
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::chooseBackupFolder) }
 
     Heading("Updates")
-    Card {
-        Title("Version")
-        Note(if (BuildConfig.SELF_UPDATE) "You have GameDeck ${BuildConfig.VERSION_NAME}. New versions come from github.com/athathin/GameDeck-Android."
-             else "You have GameDeck Beta ${BuildConfig.VERSION_NAME}. The Beta doesn't update itself.")
-        if (BuildConfig.SELF_UPDATE) {
-            val state = vm.update
-            FlowRow2 {
-                when (state) {
-                    is UpdateState.Available -> SmallButton("Install ${state.release.version}") { vm.installUpdate(state.release) }
-                    is UpdateState.NeedsPermission -> SmallButton("Install ${state.release.version}") { vm.installUpdate(state.release) }
-                    else -> SmallButton(if (state is UpdateState.Checking) "Checking…" else "Check for updates") { vm.checkForUpdates(manual = true) }
-                }
-            }
-            state.text?.let { Note(it, Modifier.padding(top = 8.dp)) }
-        }
-    }
-    if (BuildConfig.SELF_UPDATE)
-        SwitchCard("Look for updates automatically", "Once a day when GameDeck opens; you're asked before anything is installed",
-                   AppSettings.autoUpdate, AppSettings::setAutoUpdate)
+    UpdatesSection()
 
     Heading("Backup")
     Card {

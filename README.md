@@ -72,8 +72,10 @@ GameDeck's **App info** (GameDeck has a button for it next to "Allow usage acces
 
 ## Updates
 
-GameDeck checks this page for a newer release (Settings › System › Updates), downloads it, checks that it is really
-GameDeck, signed with the same key, and asks Android to install it.
+Like every Deck app, GameDeck installs the latest release from this page whenever its version differs from yours
+(Settings › System › Updates: once a day by itself, or **Check now**). It first checks that the download is really GameDeck,
+signed with the same key, then hands it to Android, which may ask you to confirm. After an update, the release notes of
+the new version are shown once (you can turn that off there).
 
 ## Privacy
 

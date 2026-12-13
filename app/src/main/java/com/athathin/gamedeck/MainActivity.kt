@@ -27,7 +27,9 @@ import com.athathin.gamedeck.data.Notices
 import com.athathin.gamedeck.ui.LeftOffDialog
 import com.athathin.gamedeck.ui.ConfirmDialog
 import com.athathin.gamedeck.ui.RemovePcDialog
-import com.athathin.gamedeck.ui.UpdateDialog
+import com.athathin.gamedeck.updates.UpdateColors
+import com.athathin.gamedeck.updates.Updates
+import com.athathin.gamedeck.updates.UpdatesHost
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -62,6 +64,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // updates like every Deck app (Settings › System › Updates); GameDeck Beta never updates itself
+        Updates.init(this, "GameDeck", BuildConfig.SELF_UPDATE) {
+            UpdateColors(Deck.Background, Deck.Panel, Deck.Raised, Deck.Text, Deck.Muted, Deck.Accent)
+        }
         enableEdgeToEdge()
         // Big Picture gives the whole window the focus: Android would grey all of it over with its focus highlight
         window.decorView.defaultFocusHighlightEnabled = false
@@ -112,7 +118,7 @@ class MainActivity : ComponentActivity() {
                 LeftOffDialog(vm)
                 RemovePcDialog(vm)
                 ConfirmDialog(vm)
-                UpdateDialog(vm)   // (not over Big Picture: there it's in Settings › System)
+                UpdatesHost()   // the release notes (not over Big Picture: they wait until it's closed)
 
                 Box(Modifier.fillMaxSize().background(Deck.Background).safeDrawingPadding()) {
                     when {

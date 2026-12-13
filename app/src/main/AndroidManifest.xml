@@ -100,8 +100,8 @@
                 android:resource="@xml/stats_widget_info" />
         </receiver>
 
-        <!-- Android's installer reports back here while an update is installed (Updater) -->
-        <receiver android:name=".data.InstallResult" android:exported="false" />
+        <!-- Android's installer reports back here while an update is installed (updates/Updater) -->
+        <receiver android:name=".updates.InstallResult" android:exported="false" />
 
         <!-- downloads the QR scanner of Play services with the app instead of at the first scan -->
         <meta-data

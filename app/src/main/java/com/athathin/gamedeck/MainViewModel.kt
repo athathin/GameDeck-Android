@@ -32,9 +32,7 @@ import com.athathin.gamedeck.data.PhoneFavorites
 import com.athathin.gamedeck.data.PhoneLibrary
 import com.athathin.gamedeck.data.PhoneScreenshots
 import com.athathin.gamedeck.data.Shot
-import com.athathin.gamedeck.data.Release
 import com.athathin.gamedeck.data.SyncSession
-import com.athathin.gamedeck.data.Updater
 import com.athathin.gamedeck.data.SavedPc
 import com.athathin.gamedeck.data.Screenshot
 import com.athathin.gamedeck.data.ScreenshotStore
@@ -60,29 +58,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 enum class Tab { Library, Recent, Stats, Media, Settings }
-
-/** How far the self-update got. [text] is the line Settings shows. */
-sealed interface UpdateState {
-    data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
-    data class Available(val release: Release) : UpdateState
-    data class Downloading(val progress: Float) : UpdateState
-    data class NeedsPermission(val release: Release) : UpdateState
-    data class Installing(val release: Release) : UpdateState
-    data class Failed(val message: String) : UpdateState
-
-    val text: String? get() = when (this) {
-        Idle -> null
-        Checking -> "Checking…"
-        UpToDate -> "You have the newest GameDeck."
-        is Available -> "GameDeck ${release.version} is available."
-        is Downloading -> "Downloading… ${(progress * 100).toInt()}%"
-        is NeedsPermission -> "Allow GameDeck to install apps (the screen that just opened), then come back: the update carries on."
-        is Installing -> "Android is installing GameDeck ${release.version}. Open GameDeck again once it's done."
-        is Failed -> message
-    }
-}
 
 /** Which games the library shows: all of them (every PC's and the phone's), the connected PC's, or the phone's own. */
 /** How the library is ordered (the Recent tab is always by last played). */
@@ -362,80 +337,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publishShortcuts()
     }
 
-    // ---------- updating GameDeck itself (the GameDeck edition only) ----------
-
-    private val updater = Updater(app)
-
-    /** Where the update is: the line Settings shows under "Check for updates". */
-    var update by mutableStateOf<UpdateState>(UpdateState.Idle)
-        private set
-
-    /** The newer version the "A new GameDeck is ready" question is showing (null: no question). */
-    var updateOffer by mutableStateOf<Release?>(null)
-        private set
-
-    /** The checked download waiting for the "Install unknown apps" permission (installed when the user comes back). */
-    private var waitingInstall: java.io.File? = null
-
-    init {
-        // once a day when the app opens: a newer GameDeck on GitHub is offered (after the properties above exist)
-        val today = java.time.LocalDate.now().toString()
-        if (BuildConfig.SELF_UPDATE && AppSettings.autoUpdate && AppSettings.lastUpdateCheck != today) {
-            AppSettings.lastUpdateCheck = today
-            checkForUpdates(manual = false)
-        }
-    }
-
-    /** Looks on GitHub. [manual]: from "Check for updates" (the result is shown); otherwise only a newer version is offered. */
-    fun checkForUpdates(manual: Boolean) {
-        if (!BuildConfig.SELF_UPDATE || update is UpdateState.Checking || update is UpdateState.Downloading) return
-        update = UpdateState.Checking
-        viewModelScope.launch {
-            update = try {
-                val newer = updater.newer()
-                if (newer == null) UpdateState.UpToDate
-                else {
-                    if (!manual) updateOffer = newer
-                    UpdateState.Available(newer)
-                }
-            } catch (e: Exception) {
-                if (manual) UpdateState.Failed("Couldn't check: ${e.message ?: "GitHub can't be reached"}") else UpdateState.Idle
-            }
-        }
-    }
-
-    fun laterUpdate() { updateOffer = null }
-
-    /** Downloads the newer version, checks it, and hands it to Android's installer (which asks to confirm). */
-    fun installUpdate(release: Release) {
-        updateOffer = null
-        if (update is UpdateState.Downloading) return
-        Updater.lastFailure = null
-        update = UpdateState.Downloading(0f)
-        viewModelScope.launch {
-            update = try {
-                val file = updater.download(release) { p -> viewModelScope.launch(Dispatchers.Main) { if (update is UpdateState.Downloading) update = UpdateState.Downloading(p) } }
-                handOver(file, release)
-            } catch (e: Exception) {
-                UpdateState.Failed(e.message ?: "The download failed")
-            }
-        }
-    }
-
-    private fun handOver(file: java.io.File, release: Release): UpdateState =
-        if (updater.install(file)) { waitingInstall = null; UpdateState.Installing(release) }
-        else { waitingInstall = file; UpdateState.NeedsPermission(release) }
-
-    /** Back from Android's "Install unknown apps" screen (or its installer): carry on, or show what went wrong. */
-    private fun resumeUpdate() {
-        val state = update
-        val file = waitingInstall
-        if (state is UpdateState.NeedsPermission && file != null && getApplication<Application>().packageManager.canRequestPackageInstalls())
-            update = handOver(file, state.release)
-        else if (state is UpdateState.Installing && Updater.lastFailure != null)
-            update = UpdateState.Failed(Updater.lastFailure!!)
-    }
-
     val games: List<Game> get() = (allPcGames + phoneGames).sortedBy { it.name.lowercase() }
 
     private fun apiOf(saved: SavedPc): GameDeckApi = apis.getOrPut(saved.fingerprint) {
@@ -571,7 +472,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Back to the app (from a game, or from Android's usage access screen): the play time and the access may have changed. */
     fun onResume() {
         refreshPhone()
-        resumeUpdate()
         photoAccess = PhoneScreenshots.hasAccess(getApplication())   // (switched in App info)
         streamApps = StreamApp.installed(getApplication())   // (one may just have been installed or removed)
     }
