@@ -16,8 +16,8 @@ android {
         minSdk = 26          // Android 8.0: almost every phone in use
         targetSdk = 35
         // (-PtestVersionCode / -PtestVersionName: only to build a "newer" copy when testing the self-update)
-        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 8
-        versionName = (findProperty("testVersionName") as String?) ?: "0.6.0"
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 9
+        versionName = (findProperty("testVersionName") as String?) ?: "0.6.1"
     }
 
     // Two editions, like on the PC: "GameDeck Beta" (its own app id, name and the PC Beta's icon) installs next to "GameDeck"

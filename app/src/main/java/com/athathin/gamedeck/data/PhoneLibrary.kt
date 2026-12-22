@@ -115,12 +115,11 @@ class PhoneLibrary(private val context: Context) {
     fun savedSessions(): Saved = load()
 
     /** Puts back logged sessions from a backup, joined with the ones on the phone (the same session isn't counted twice). */
-    @Synchronized
-    fun restoreSessions(from: Saved) {
+    fun restoreSessions(from: Saved) = synchronized(gate) {
         val mine = load()
         val known = mine.sessions.map { it.packageName to it.startMillis }.toSet()
         val joined = (mine.sessions + from.sessions.filter { (it.packageName to it.startMillis) !in known }).sortedBy { it.startMillis }
-        runCatching { sessionsFile.writeText(json.encodeToString(mine.copy(sessions = joined))) }
+        save(mine.copy(sessions = joined))
     }
 
     fun launch(packageName: String): Boolean {
@@ -200,8 +199,7 @@ class PhoneLibrary(private val context: Context) {
     }
 
     /** Reads Android's events since the last time and adds the games' finished sessions to the log. */
-    @Synchronized
-    fun sync(packages: Set<String>): Saved {
+    fun sync(packages: Set<String>): Saved = synchronized(gate) {
         val saved = load()
         val now = System.currentTimeMillis()
         val from = maxOf(saved.syncedTo, now - 10L * 24 * 3600 * 1000)   // (Android keeps the events about a week)
@@ -225,13 +223,27 @@ class PhoneLibrary(private val context: Context) {
         val fresh = result.sessions.filter { (it.packageName to it.startMillis) !in known }
         val updated = Saved((saved.sessions + fresh).sortedBy { it.startMillis }, result.stillOpen, now)
 
-        runCatching { sessionsFile.writeText(json.encodeToString(updated)) }
-        return updated
+        save(updated)
+        updated
     }
 
-    private fun load(): Saved = runCatching { json.decodeFromString<Saved>(sessionsFile.readText()) }.getOrDefault(Saved())
+    private fun load(): Saved = synchronized(gate) {
+        runCatching { json.decodeFromString<Saved>(sessionsFile.readText()) }.getOrDefault(Saved())
+    }
+
+    /** Whole or not at all: a half-written file would read as "no sessions", and the next sync would save that. */
+    private fun save(saved: Saved) {
+        runCatching {
+            val temp = File(sessionsFile.path + ".tmp")
+            temp.writeText(json.encodeToString(saved))
+            temp.renameTo(sessionsFile)
+        }
+    }
 
     companion object {
+        /** One for every PhoneLibrary: the app, its widgets and the background work each have their own, on the same file. */
+        private val gate = Any()
+
         /** How the native libraries of game engines are named (the .so files in the app's lib folder). */
         private val ENGINE_LIBS = listOf("libunity", "libil2cpp", "libue4", "libunreal", "libgodot", "libcocos", "libgdx",
                                          "libfmod", "libyoyo", "libdefold", "libgamemaker", "libsolar2d", "libcorona")

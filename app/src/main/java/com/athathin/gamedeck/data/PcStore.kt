@@ -91,7 +91,8 @@ class PcStore(context: Context) {
     /** Written at once (commit, not apply): a pairing or a removal must not be lost if the app is closed right after. */
     @SuppressLint("ApplySharedPref")
     private fun write(change: (Saved) -> Saved) {
-        prefs.edit().putString("saved", json.encodeToString(change(load()))).commit()
+        // (one at a time: an address that answered is saved from the network's thread)
+        synchronized(this) { prefs.edit().putString("saved", json.encodeToString(change(load()))).commit() }
     }
 
     /** The first version kept one PC in separate keys: becomes the list. */
