@@ -14,6 +14,7 @@ import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 
 /** GameDeck on the PC said this device isn't (or is no longer) paired. */
@@ -30,8 +31,8 @@ val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private val JSON_TYPE = "application/json".toMediaType()
 
 /**
- * Talks to GameDeck on the PC over the encrypted connection (pinned certificate). Tries the address that worked last, then the
- * PC's other addresses, then asks the network "where is GameDeck?" (the PC's address can change). [onHostChanged] is told
+ * Talks to GameDeck on the PC over the encrypted connection (pinned certificate). Tries the address that worked last, then asks
+ * the network "where is GameDeck?" (the PC's address can change), then tries the PC's other known addresses. [onHostChanged] is told
  * when another address was found, so it is tried first next time.
  */
 class GameDeckApi(
@@ -110,23 +111,26 @@ class GameDeckApi(
     private suspend inline fun <reified T> post(path: String, body: String): T = json.decodeFromString(call(path, body))
 
     private suspend fun call(path: String, body: String?): String = withContext(Dispatchers.IO) {
+        val first = hosts.first()   // (another call may find the PC meanwhile and change it)
         try {
-            send(hosts.first(), path, body)
+            send(first, path, body)
         } catch (e: IOException) {
             if (e is NotPairedException || e is PcException) throw e
 
-            // the address that worked last doesn't answer: the others, then the network
-            for (other in hosts.drop(1)) {
+            // the address that worked last doesn't answer: the network is asked first (an old address of a network that's gone
+            // takes seconds to give up on), then the others
+            val found = discover(pc.port, pc.name, pc.fingerprint)
+            if (found != null && found != first) return@withContext send(found, path, body).also { remember(found) }
+            for (other in hosts.filter { it != first }) {
                 runCatching { return@withContext send(other, path, body).also { remember(other) } }
                     .onFailure { if (it is NotPairedException || it is PcException) throw it }
             }
-            val found = discover(pc.port, pc.name, pc.fingerprint) ?: throw UnreachableException()
-            send(found, path, body).also { remember(found) }
+            throw UnreachableException()
         }
     }
 
     private fun remember(host: String) {
-        hosts = listOf(host) + hosts.filter { it != host }
+        hosts = (listOf(host) + hosts.filter { it != host }).take(MAX_HOSTS)
         onHostChanged(hosts)
     }
 
@@ -189,7 +193,7 @@ class GameDeckApi(
                 socket.broadcast = true
                 socket.soTimeout = timeoutMs
                 val message = "GameDeck-Discover-1".toByteArray()
-                socket.send(DatagramPacket(message, message.size, InetAddress.getByName("255.255.255.255"), port))
+                for (to in broadcasts()) runCatching { socket.send(DatagramPacket(message, message.size, to, port)) }
 
                 val buffer = ByteArray(1024)
                 val deadline = System.currentTimeMillis() + timeoutMs
@@ -209,6 +213,21 @@ class GameDeckApi(
         } catch (e: IOException) {
             null
         }
+
+        /**
+         * Where to ask: the broadcast address of every local network the phone is on. 255.255.255.255 alone isn't enough: with the
+         * phone's own hotspot on, Android sends it out over mobile data, and the PC on the hotspot never hears it.
+         */
+        private fun broadcasts(): List<InetAddress> {
+            val local = runCatching {
+                NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+                    .flatMap { nic -> nic.interfaceAddresses.mapNotNull { it.broadcast } }
+            }.getOrDefault(emptyList())
+            return (local + InetAddress.getByName("255.255.255.255")).distinct()
+        }
+
+        /** Addresses kept for the PC: a hotspot gives it a new one each time, old ones mustn't pile up. */
+        private const val MAX_HOSTS = 4
     }
 }
 
